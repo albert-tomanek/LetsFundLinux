@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<!DOCTYPE cambalache-project SYSTEM "cambalache-project.dtd">
+<cambalache-project version="0.17.3" target_tk="gtk-4.0">
+  <ui>
+	(1,1,"main.ui","main.ui",None,None,None,None,None,None,None)
+  </ui>
+  <object>
+	(1,1,"GtkApplicationWindow","MainWindow",None,None,None,None,-1,None,None),
+	(1,2,"GtkNotebook",None,1,None,None,None,-1,None,None),
+	(1,6,"GtkNotebookPage",None,2,None,None,None,-1,None,None),
+	(1,7,"GtkLabel",None,6,None,None,None,-1,None,None),
+	(1,8,"GtkLabel",None,6,None,None,None,-1,None,None)
+  </object>
+  <object_property>
+	(1,1,"GtkWindow","title","Let's Fund Linux",None,None,None,None,None,None,None,None,None),
+	(1,2,"GtkNotebook","show-border","False",None,None,None,None,None,None,None,None,None),
+	(1,6,"GtkNotebookPage","child",None,None,None,None,None,8,None,None,None,None),
+	(1,6,"GtkNotebookPage","tab",None,None,None,None,None,7,None,None,None,None),
+	(1,7,"GtkLabel","label","This Month",None,None,None,None,None,None,None,None,None),
+	(1,8,"GtkLabel","label","Testing",None,None,None,None,None,None,None,None,None)
+  </object_property>
+</cambalache-project>

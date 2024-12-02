@@ -1,0 +1,28 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Created with Cambalache 0.90.4 -->
+<interface>
+  <!-- interface-name main.ui -->
+  <requires lib="gtk" version="4.6"/>
+  <template class="MainWindow" parent="GtkApplicationWindow">
+    <property name="title">Let's Fund Linux</property>
+    <child>
+      <object class="GtkNotebook">
+        <property name="show-border">False</property>
+        <child>
+          <object class="GtkNotebookPage">
+            <property name="child">
+              <object class="GtkLabel">
+                <property name="label">Testing</property>
+              </object>
+            </property>
+            <property name="tab">
+              <object class="GtkLabel">
+                <property name="label">This Month</property>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>
