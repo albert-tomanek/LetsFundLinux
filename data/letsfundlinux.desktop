@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Let's Fund Linux!
+Comment=Reccuring donations utility
+Exec=letsfundlinux
+# Icon name, do not translate
+Icon=face-monkey
+Terminal=false
+Type=Application
+StartupNotify=true
+Keywords=Donate;Donation;Charity;
+Categories=Utilities;

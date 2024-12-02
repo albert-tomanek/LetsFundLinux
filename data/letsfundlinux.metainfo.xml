@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<application>
+  <id>com.github.albert-tomanek.letsfundlinux</id>
+  <name>Let's Fund Linux</name>
+  <summary>
+    By treating the FOSS ecosystem like a subscription service we can create a stable and reliable source of funding for the hard-working volunteers that make it tick.
+    This app does the hard work of tracking what you use and how often, presenting you with donation URLs of the projects that are most deserving of your donaiton. All that's left for you is to decide how much you'd like to send.
+    For less than the cost of a Spotify subscription a month, we can keep the Linux ecosystem thriving.
+  </summary>
+  <url type="homepage">https://github.com/albert-tomanek/LetsFundLinux</url>
+  <project_license>GPL-3.0-or-later</project_license>
+</application>

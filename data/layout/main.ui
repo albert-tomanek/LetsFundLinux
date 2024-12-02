@@ -30,18 +30,13 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkCheckButton">
-                        <property name="label">Include operating system</property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkBox" id="websites_chart_hole">
-                        <property name="halign">center</property>
-                      </object>
-                    </child>
-                    <child>
                       <object class="GtkBox" id="apps_chart_hole">
                         <property name="halign">center</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkCheckButton">
+                        <property name="label">Include operating system</property>
                       </object>
                     </child>
                     <child>
@@ -49,6 +44,11 @@
                         <property name="css-classes">title-4</property>
                         <property name="halign">start</property>
                         <property name="label">Websites</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox" id="websites_chart_hole">
+                        <property name="halign">center</property>
                       </object>
                     </child>
                   </object>
@@ -125,12 +125,13 @@
                       <object class="GtkEntry">
                         <property name="input-purpose">digits</property>
                         <property name="max-length">3</property>
+                        <property name="max-width-chars">7</property>
                         <property name="text">1</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkComboBoxText">
-                        <property name="active-id">months</property>
+                        <property name="active">1</property>
                         <items>
                           <item id="days">days</item>
                           <item id="months">months</item>
