@@ -1,3 +1,5 @@
+# Meson code stolen from https://github.com/maoschanz/drawing/
+
 project('letsfundlinux', version: '0.1')
 
 APP_ID = 'com.github.albert-tomanek.letsfundlinux'

@@ -1,0 +1,12 @@
+name: giraffe4
+buildsystem: simple
+build-commands:
+  - meson build --prefix=/app
+  - ninja -C build/
+  - cat src/generate_typelib.build >> src/meson.build   # See comment in `generate_typelib.build` for why we do this
+  - ninja -C build/
+  - ninja -C build/ install
+  - export GI_TYPELIB_PATH=/app/lib64/girepository-1.0
+sources:
+  - type: git
+    url: https://github.com/albert-tomanek/giraffe-toolkit

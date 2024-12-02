@@ -1,0 +1,3 @@
+mkdir flatpak-build/
+flatpak-builder flatpak-build/ app.yml --force-clean --install --user
+flatpak run com.github.alberttomanek.letsfundlinux

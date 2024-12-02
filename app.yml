@@ -1,0 +1,29 @@
+id: com.github.alberttomanek.letsfundlinux
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+command: run_app.sh
+finish-args:
+  - --socket=x11
+  - --socket=wayland
+  - --share=ipc
+  - --share=network
+  - --socket=system-bus
+  - --socket=session-bus
+modules:
+  - giraffe_toolkit.yml
+  - name: app
+    buildsystem: meson
+    sources:
+      - type: dir
+        path: .
+  # We need to create a shell script to start our app because we need to pass it an environment variable and flatpak-builder doesn't support this.
+  - name: run_script
+    sources:
+      - type: script
+        commands:
+          - env GI_TYPELIB_PATH=/app/lib64/girepository-1.0 LD_LIBRARY_PATH=/app/lib64 letsfundlinux
+        dest-filename: run_app.sh
+    buildsystem: simple
+    build-commands:
+      - cp run_app.sh /app/bin/
