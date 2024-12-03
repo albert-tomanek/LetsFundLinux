@@ -1,11 +1,11 @@
 <schemalist>
   <schema id="com.github.albert-tomanek.letsfundlinux" path="/com/github/albert-tomanek/letsfundlinux/" gettext-domain="letsfundlinux">
 
-    <key name="red-boost" type="d">
-      <default>1.0</default>
-      <summary>How much the red channel should be boosted by in anaglyphs.</summary>
+    <key name="app-blocklist" type="s">
+      <default></default>
+      <summary>List of apps to block from donations.</summary>
       <description>
-        In some anaglyphic glasses the red filter is darker than the blue filter. Boosting the red channel can compensate for this. This property is the coefficient that the red channel is multiplied by.
+        App IDs separated by ','.
       </description>
     </key>
 

@@ -41,5 +41,5 @@ if __name__ == '__main__':
 	resource = Gio.Resource.load(os.path.join(pkgdatadir, 'letsfundlinux.gresource'))
 	resource._register()
 
-	from app import main
+	from src import main
 	sys.exit(0)

@@ -24,14 +24,23 @@
                     <property name="spacing">8</property>
                     <child>
                       <object class="GtkLabel">
-                        <property name="css-classes">title-4</property>
+                        <property name="css-classes">title-3</property>
+                        <property name="halign">start</property>
+                        <property name="label">Your usage this month</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="css-classes">heading</property>
                         <property name="halign">start</property>
                         <property name="label">Applications</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkBox" id="apps_chart_hole">
-                        <property name="halign">center</property>
+                        <property name="height-request">200</property>
+                        <property name="hexpand">True</property>
+                        <property name="width-request">200</property>
                       </object>
                     </child>
                     <child>
@@ -41,14 +50,15 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="css-classes">title-4</property>
+                        <property name="css-classes">heading</property>
                         <property name="halign">start</property>
                         <property name="label">Websites</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkBox" id="websites_chart_hole">
-                        <property name="halign">center</property>
+                        <property name="halign">baseline-fill</property>
+                        <property name="hexpand">True</property>
                       </object>
                     </child>
                   </object>
@@ -108,6 +118,15 @@
                 <property name="valign">center</property>
                 <child>
                   <object class="GtkLabel">
+                    <property name="label">weeks.</property>
+                    <layout>
+                      <property name="column">2</property>
+                      <property name="row">0</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
                     <property name="halign">end</property>
                     <property name="label">Remind me to donate again in</property>
                     <layout>
@@ -126,12 +145,13 @@
                         <property name="input-purpose">digits</property>
                         <property name="max-length">3</property>
                         <property name="max-width-chars">7</property>
-                        <property name="text">1</property>
+                        <property name="text">4</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkComboBoxText">
+                      <object class="GtkComboBoxText" id="reminder_unit_box">
                         <property name="active">1</property>
+                        <property name="visible">False</property>
                         <items>
                           <item id="days">days</item>
                           <item id="months">months</item>
@@ -150,6 +170,13 @@
               </object>
             </property>
             <property name="tab-label">Reminder</property>
+          </object>
+        </child>
+        <child type="action-end">
+          <object class="GtkButton">
+            <property name="css-classes">flat</property>
+            <property name="icon-name">emblem-system-symbolic</property>
+            <signal name="clicked" handler="open_settings"/>
           </object>
         </child>
       </object>

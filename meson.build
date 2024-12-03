@@ -9,7 +9,7 @@ gnome = import('gnome')
 meson.add_install_script('postinstall.py')
 
 pkgdatadir = join_paths(get_option('prefix'), get_option('datadir'), meson.project_name())
-moduledir = join_paths(pkgdatadir, 'app')
+moduledir = join_paths(pkgdatadir, 'src')
 
 subdir('src')
 subdir('data')
