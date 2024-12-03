@@ -14,21 +14,10 @@ endif
 
 # letsfundlinux.gschema.xml
 
-schema_file = meson.project_name() + '.gschema.xml'
-
-install_data(
-	schema_file,
-	install_dir: get_option('datadir') / 'glib-2.0/schemas'
+install_data(meson.project_name() + '.gschema.xml', install_dir : get_option('datadir') / 'glib-2.0' / 'schemas')
+gnome.post_install(
+	glib_compile_schemas: true
 )
-
-compile_schemas = find_program('glib-compile-schemas', required: false)
-if compile_schemas.found()
-	test(
-		'Validate schema file',
-		compile_schemas,
-		args: ['--strict', '--dry-run', meson.current_source_dir()]
-	)
-endif
 
 # letsfundlinux.gresource.xml
 

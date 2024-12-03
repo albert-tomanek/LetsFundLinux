@@ -1,8 +1,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk
-from gi.repository import Gdk
-from gi.repository import GObject
+from gi.repository import Gtk, Gdk, Gio
+from gi.repository import GObject, GLib
 gi.require_version('giraffe', '4')
 from gi.repository import giraffe
 
@@ -36,6 +35,10 @@ class AppRecord(giraffe.NamedPieSegment):
 class MainWindow(Gtk.ApplicationWindow):
     __gtype_name__ = 'MainWindow'
 
+    # Properties
+    app_blocklist = GObject.Property(type=str)
+
+    # Widgets
     apps_chart_hole     = Gtk.Template.Child()
     websites_chart_hole = Gtk.Template.Child()
 
@@ -46,6 +49,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.init_template()
 
         self.init_ui()
+        self.init_gsettings()
         self.load_app_usage()
 
     def init_ui(self):
@@ -53,6 +57,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self.apps_chart.set_frame_instead_of_popover(True)
         self.apps_chart.connect('need-popover-contents', lambda _, s: self.label_app_segmt(s))
         self.apps_chart_hole.append(self.apps_chart)
+
+    def init_gsettings(self):
+        settings = Gio.Settings.new("com.github.albert-tomanek.letsfundlinux")
+        settings.bind("app-blocklist", self, "app-blocklist", Gio.SettingsBindFlags.DEFAULT)
 
     def label_app_segmt(self, segmt):
         assert isinstance(segmt, AppRecord)
@@ -68,6 +76,14 @@ class MainWindow(Gtk.ApplicationWindow):
 
         sw = Gtk.Switch(halign=Gtk.Align.CENTER)
         segmt.bind_property('disabled', sw, 'state', GObject.BindingFlags.SYNC_CREATE|GObject.BindingFlags.BIDIRECTIONAL|GObject.BindingFlags.INVERT_BOOLEAN)
+        def update_blocklist(*args):
+            if segmt.props.disabled:    # freshly disabled
+                self.props.app_blocklist = self.props.app_blocklist + ',' + segmt.props.title
+            else:
+                blocked = self.props.app_blocklist.split(',')
+                blocked.remove(segmt.props.title)
+                self.props.app_blocklist = ','.join(blocked)
+        sw.connect('notify::state', update_blocklist)
         b.append(sw)
         return b
 
@@ -91,7 +107,9 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Make a pie chart
         for app, time in apps.items():
-            self.apps_chart.add_segment(AppRecord(app, time))
+            rec = AppRecord(app, time)
+            rec.props.disabled = (app in self.props.app_blocklist.split(','))
+            self.apps_chart.add_segment(rec)
 
     @Gtk.Template.Callback()
     def open_settings(self, *args):

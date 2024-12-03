@@ -2,7 +2,7 @@
   <schema id="com.github.albert-tomanek.letsfundlinux" path="/com/github/albert-tomanek/letsfundlinux/" gettext-domain="letsfundlinux">
 
     <key name="app-blocklist" type="s">
-      <default></default>
+      <default>''</default>
       <summary>List of apps to block from donations.</summary>
       <description>
         App IDs separated by ','.
