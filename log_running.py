@@ -12,7 +12,7 @@ for line in run('flatpak ps -v --columns=application,active,background').splitli
 
 data = {
     "time": int(time.time()),
-    "running": running,
+    "running": list(set(running)),
 }
 
 with open(os.path.dirname(__file__) + '/app_log.txt', 'a+') as f:

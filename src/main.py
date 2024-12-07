@@ -5,24 +5,33 @@ from gi.repository import GObject, GLib
 gi.require_version('giraffe', '4')
 from gi.repository import giraffe
 
-import json
+import json, time
+from urllib import request
+import threading
 
-# Add block list
+from misc import *
 
 SNAPSHOT_INTERVAL = 5 * 60
+
+# https://docs.gtk.org/glib/struct.VariantType.html#gvariant-type-strings
 
 class AppRecord(giraffe.NamedPieSegment):
     __gtype_name__ = 'AppRecord'
 
     disabled = GObject.Property(type=bool, default=False)
+    app_id   = GObject.Property(type=str)
+    appstream_info: {}
 
-    def __init__(self, name, hours):
-        super().__init__()
+    def __init__(self, id, hours, **kwargs):
+        super().__init__(**kwargs)
 
-        self.props.title = name
+        self.props.title = self.props.app_id = id
         self.props.segmt_val = hours
 
-    def do_get_segmt_color(self, color: Gdk.RGBA, idx_in_gradient: int):
+        self.appstream_info = None
+        self.begin_load_appstream()
+
+    def do_get_segmt_color(self, color: Gdk.RGBA, idx_in_gradient: int):    # `do_*` is how you do overrides in PyGObject
         if self.props.disabled:
             avg = (color.red + color.green + color.blue) / 3
             out = Gdk.RGBA()
@@ -31,16 +40,33 @@ class AppRecord(giraffe.NamedPieSegment):
         else:
             return color
 
+    def begin_load_appstream(self):
+        thread = threading.Thread(target=self.load_appstream)
+        thread.daemon = True
+        thread.start()
+
+    def load_appstream(self):
+        self.appstream_info = json.loads(request.urlopen("https://flathub.org/api/v2/appstream/" + self.props.title).read().decode('utf-8'))
+        self.set_title(self.appstream_info["name"])
+
 @Gtk.Template(resource_path='/com/github/albert-tomanek/letsfundlinux/layout/main.ui')
 class MainWindow(Gtk.ApplicationWindow):
     __gtype_name__ = 'MainWindow'
 
     # Properties
     app_blocklist = GObject.Property(type=str)
+    applications  = GObject.Property(type=Gio.ListStore)
+    linux: AppRecord
+
+    total_running_time = GObject.Property(type=int, default=0)
 
     # Widgets
     apps_chart_hole     = Gtk.Template.Child()
     websites_chart_hole = Gtk.Template.Child()
+
+    donate_button     = Gtk.Template.Child()
+    donate_amount     = Gtk.Template.Child()
+    donations_list    = Gtk.Template.Child()
 
     reminder_unit_box = Gtk.Template.Child()
 
@@ -48,19 +74,51 @@ class MainWindow(Gtk.ApplicationWindow):
         super(Gtk.ApplicationWindow, self).__init__(**kwargs)
         self.init_template()
 
+        self.props.applications = Gio.ListStore()
+
         self.init_ui()
         self.init_gsettings()
-        self.load_app_usage()
+
+        self.begin_load_app_usage()
 
     def init_ui(self):
-        self.apps_chart = giraffe.AbsolutePie.new()
-        self.apps_chart.set_frame_instead_of_popover(True)
+        # Chart page
+        self.apps_chart = giraffe.AbsolutePie.new(self.props.applications)
+        self.apps_chart.props.frame_instead_of_popover = True
         self.apps_chart.connect('need-popover-contents', lambda _, s: self.label_app_segmt(s))
         self.apps_chart_hole.append(self.apps_chart)
+
+        # Donate page
+        def update_donate_button(*args):
+            try:
+                self.donate_button.set_sensitive(float(self.donate_amount.props.text) > 0)
+            except ValueError:
+                self.donate_button.set_sensitive(False)
+        self.donate_amount.connect("notify::text", update_donate_button)
+
+        no_selection = Gtk.NoSelection(model=self.applications)
+        self.donations_list.props.model = no_selection
+        def setup_row(fac, li):
+            li.props.child = Gtk.Label()
+
+            exp2 = Gtk.PropertyExpression.new(Gtk.ListItem, None, "item")
+
+            # exp = Gtk.PropertyExpression()
+            # exp.new(
+            #     str,
+            #     None,
+            #     "string"
+            # )
+            # exp.bind(li.props.child, "label", li)
+        def bind_item(fac, li):
+            pass
+            # li.props.child.props.label = li.props.item.props.title
+        self.donations_list.props.factory = new_signal_list_item_factory(setup=setup_row, bind=bind_item)
 
     def init_gsettings(self):
         settings = Gio.Settings.new("com.github.albert-tomanek.letsfundlinux")
         settings.bind("app-blocklist", self, "app-blocklist", Gio.SettingsBindFlags.DEFAULT)
+        self.connect("notify::app-blocklist", self.on_app_blocklist_notify)
 
     def label_app_segmt(self, segmt):
         assert isinstance(segmt, AppRecord)
@@ -71,21 +129,21 @@ class MainWindow(Gtk.ApplicationWindow):
             spacing=8
         )
 
-        b.append(Gtk.Label(label=segmt.props.title))
+        l = Gtk.Label()
+        segmt.bind_property("title", l, "label", GObject.BindingFlags.SYNC_CREATE)
+        b.append(l)
+
         b.append(Gtk.Label(label=f"{int(segmt.props.segmt_val // 3600)}h {int((segmt.props.segmt_val % 3600) // 60)}m"))
 
         sw = Gtk.Switch(halign=Gtk.Align.CENTER)
         segmt.bind_property('disabled', sw, 'state', GObject.BindingFlags.SYNC_CREATE|GObject.BindingFlags.BIDIRECTIONAL|GObject.BindingFlags.INVERT_BOOLEAN)
-        def update_blocklist(*args):
-            if segmt.props.disabled:    # freshly disabled
-                self.props.app_blocklist = self.props.app_blocklist + ',' + segmt.props.title
-            else:
-                blocked = self.props.app_blocklist.split(',')
-                blocked.remove(segmt.props.title)
-                self.props.app_blocklist = ','.join(blocked)
-        sw.connect('notify::state', update_blocklist)
         b.append(sw)
         return b
+
+    def begin_load_app_usage(self):
+        thread = threading.Thread(target=self.load_app_usage)
+        thread.daemon = True
+        thread.start()
 
     def load_app_usage(self):
         with open('/home/albert/Projects/LetsFundLinux/app_log.txt') as f:
@@ -94,26 +152,61 @@ class MainWindow(Gtk.ApplicationWindow):
         if len(log) < 2:
             return
 
-        apps = {}
-
         for p, q in zip(log[:-1], log[1:]):
+            # time.sleep(0.01)
             timediff = q['time'] - p['time']
 
             if timediff < SNAPSHOT_INTERVAL:   # Suspiciously long intervals mean that the computer was probabl off between them.
-                # Add the time difference to each of the apps that were running in both snapshots
-                for app in q['running']:
-                    if app in p['running']:
-                        apps[app] = timediff + apps.get(app, 0)
+                self.props.total_running_time += timediff
 
-        # Make a pie chart
-        for app, time in apps.items():
-            rec = AppRecord(app, time)
-            rec.props.disabled = (app in self.props.app_blocklist.split(','))
-            self.apps_chart.add_segment(rec)
+                # Add the time difference to each of the apps that were running in both snapshots
+                for app_id in q['running']:
+                    # time.sleep(0.1)
+                    if app_id in p['running']:
+                        extant_record, idx = list_model_find(self.props.applications, lambda record: record.props.app_id == app_id)
+
+                        if extant_record:
+                            extant_record.props.segmt_val += timediff   # Increase the running time of an app already in our list
+                            # self.segment_data_updated()
+                        else:
+                            self.props.applications.append(AppRecord(app_id, timediff, disabled=(app in self.props.app_blocklist.split(','))))     # An append operation on a ListStore calls the `items-changed` signal automatically. An update to one of the items' props does not.
+
+        # self.linux = AppRecord('GNU/Linux project', self.props.total_running_time)
+        # self.props.applications.append(self.linux)
+        # self.props.applications.append(AppRecord('org.kde.audiotube', 100))
+
+    def on_app_blocklist_notify(self, *args):
+        for app in LMIter(self.props.applications):
+            app.disabled = (app.props.title in self.props.app_blocklist.split(','))
+        
+        # self.segment_data_updated()
+
+        # def update_blocklist(*args):
+        #     if segmt.props.disabled:    # freshly disabled
+        #         self.props.app_blocklist = self.props.app_blocklist + ',' + segmt.props.title
+        #     else:
+        #         blocked = self.props.app_blocklist.split(',')
+        #         blocked.remove(segmt.props.title)
+        #         self.props.app_blocklist = ','.join(blocked)
+        # sw.connect('notify::state', update_blocklist)
+
+    def segment_data_updated(self):
+        self.applications.items_changed(0, self.applications.get_n_items(), 0)
+        self.applications.items_changed(0, 0, self.applications.get_n_items())
 
     @Gtk.Template.Callback()
     def open_settings(self, *args):
         pass
+
+    @Gtk.Template.Callback()
+    def on_include_os_button_checked(self, checkbutton):
+        pass
+        if checkbutton.get_active():
+            self.linux.segmt_val = self.props.total_running_time
+        else:
+            self.linux.segmt_val = 0
+        
+        self.segment_data_updated()
 
 
 app = Gtk.Application(application_id='com.github.albert-tomanek.letsfundlinux')
