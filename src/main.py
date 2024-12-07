@@ -1,6 +1,6 @@
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, Gdk, Gio
+from gi.repository import Gtk, Gdk, Gio, Pango
 from gi.repository import GObject, GLib
 gi.require_version('giraffe', '4')
 from gi.repository import giraffe
@@ -9,7 +9,7 @@ import json, time
 from urllib import request
 import threading
 
-from misc import *
+from .misc import *
 
 SNAPSHOT_INTERVAL = 5 * 60
 
@@ -20,13 +20,15 @@ class AppRecord(giraffe.NamedPieSegment):
 
     disabled = GObject.Property(type=bool, default=False)
     app_id   = GObject.Property(type=str)
+    running_time = GObject.Property(type=int)
     appstream_info: {}
 
     def __init__(self, id, hours, **kwargs):
         super().__init__(**kwargs)
 
-        self.props.title = self.props.app_id = id
-        self.props.segmt_val = hours
+        self.props.app_id = self.props.title = id
+        self.running_time = hours
+        self.bind_property("segmt-val", self, "running-time", GObject.BindingFlags.SYNC_CREATE)
 
         self.appstream_info = None
         self.begin_load_appstream()
@@ -46,8 +48,66 @@ class AppRecord(giraffe.NamedPieSegment):
         thread.start()
 
     def load_appstream(self):
-        self.appstream_info = json.loads(request.urlopen("https://flathub.org/api/v2/appstream/" + self.props.title).read().decode('utf-8'))
-        self.set_title(self.appstream_info["name"])
+        try:
+            self.appstream_info = json.loads(request.urlopen("https://flathub.org/api/v2/appstream/" + self.props.title).read().decode('utf-8'))
+            self.set_title(self.appstream_info["name"])
+        except Exception:
+            print(f'Error fetching information for {self.props.title}')
+
+class DonationRow(Gtk.Box):
+    __gtype_name__ = 'DonationRow'
+
+    app = GObject.Property(type=AppRecord)
+
+    contribution = GObject.Property(type=int, default=0)
+
+    def __init__(self, mw, **kwargs):
+        super().__init__(**kwargs)
+
+        self.props.orientation = Gtk.Orientation.HORIZONTAL
+
+        # Name
+        l = Gtk.Label(
+            hexpand=True,
+            halign=Gtk.Align.START,
+            ellipsize=Pango.EllipsizeMode.END)
+        self.append(l)
+        exp = Gtk.PropertyExpression.new(
+            AppRecord,
+            Gtk.PropertyExpression.new(DonationRow, None, "app"),
+            "title"
+        )
+        exp.bind(l, "label", self)
+
+        # Contribution
+        l = Gtk.Label()
+        def update_label(*args):
+            l.props.label = f'${self.props.contribution}'
+        self.connect('notify::contribution', update_label)
+        self.append(l)
+
+        def fun(*args):
+            print(args)
+            return 0
+
+        exp = Gtk.ClosureExpression.new(
+            int,
+            lambda _, amount, tot_t, this_t: int(amount * (this_t / tot_t)) if tot_t else 0,
+            [
+                Gtk.PropertyExpression.new(MainWindow,
+                    Gtk.ObjectExpression.new(mw),
+                "donation-total"),
+                Gtk.PropertyExpression.new(MainWindow,
+                    Gtk.ObjectExpression.new(mw),
+                "total-app-time"),
+                Gtk.PropertyExpression.new(AppRecord,
+                    Gtk.PropertyExpression.new(DonationRow,
+                        Gtk.ObjectExpression.new(self),
+                    "app"),
+                "running-time"),
+            ]
+        )
+        exp.bind(self, "contribution", None)
 
 @Gtk.Template(resource_path='/com/github/albert-tomanek/letsfundlinux/layout/main.ui')
 class MainWindow(Gtk.ApplicationWindow):
@@ -55,10 +115,13 @@ class MainWindow(Gtk.ApplicationWindow):
 
     # Properties
     app_blocklist = GObject.Property(type=str)
+
     applications  = GObject.Property(type=Gio.ListStore)
     linux: AppRecord
 
-    total_running_time = GObject.Property(type=int, default=0)
+    total_running_time = GObject.Property(type=int, default=0, blurb="overlap of all apps")
+    total_app_time     = GObject.Property(type=int, default=0, blurb="time of all apps summed together")
+    donation_total     = GObject.Property(type=int, default=0)
 
     # Widgets
     apps_chart_hole     = Gtk.Template.Child()
@@ -74,7 +137,9 @@ class MainWindow(Gtk.ApplicationWindow):
         super(Gtk.ApplicationWindow, self).__init__(**kwargs)
         self.init_template()
 
-        self.props.applications = Gio.ListStore()
+        self.props.applications = Gio.ListStore(item_type=AppRecord)
+        sum = ListSum(self.props.applications, "running-time")
+        sum.bind_property("sum", self, "total-app-time")
 
         self.init_ui()
         self.init_gsettings()
@@ -89,30 +154,21 @@ class MainWindow(Gtk.ApplicationWindow):
         self.apps_chart_hole.append(self.apps_chart)
 
         # Donate page
-        def update_donate_button(*args):
+        def on_donation_changed(*args):
             try:
-                self.donate_button.set_sensitive(float(self.donate_amount.props.text) > 0)
+                self.props.donation_total = int(self.donate_amount.props.text)
+
+                self.donate_button.set_sensitive(self.props.donation_total > 0)
             except ValueError:
                 self.donate_button.set_sensitive(False)
-        self.donate_amount.connect("notify::text", update_donate_button)
+        self.donate_amount.connect("notify::text", on_donation_changed)
 
         no_selection = Gtk.NoSelection(model=self.applications)
         self.donations_list.props.model = no_selection
         def setup_row(fac, li):
-            li.props.child = Gtk.Label()
-
-            exp2 = Gtk.PropertyExpression.new(Gtk.ListItem, None, "item")
-
-            # exp = Gtk.PropertyExpression()
-            # exp.new(
-            #     str,
-            #     None,
-            #     "string"
-            # )
-            # exp.bind(li.props.child, "label", li)
+            li.props.child = DonationRow(self)
         def bind_item(fac, li):
-            pass
-            # li.props.child.props.label = li.props.item.props.title
+            li.props.child.props.app = li.props.item
         self.donations_list.props.factory = new_signal_list_item_factory(setup=setup_row, bind=bind_item)
 
     def init_gsettings(self):

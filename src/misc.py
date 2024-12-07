@@ -1,6 +1,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, Gio
+from gi.repository import GObject, GLib
 
 def list_model_find(lm, find_func):
     for i in range(lm.get_n_items()):
@@ -38,3 +39,31 @@ def new_signal_list_item_factory(setup=None, teardown=None, bind=None, unbind=No
         f.connect("unbind", lambda t, li: unbind(f, li))
 
     return f
+
+class ListSum(GObject.Object):
+    sum = GObject.Property(type=int)
+
+    def __init__(self, lm, prop_name, **kwargs):
+        super(GObject.Object, self).__init__(**kwargs)
+
+        self.lm, self.prop_name = lm, prop_name
+        self.watches = []   # The objects in this array keep alive callbacks listening to updates on the object in the equivalent place in this.lm
+        self.on_items_changed(lm, 0, 0, lm.get_n_items())
+
+        lm.connect("items-changed", self.on_items_changed)
+
+    def on_items_changed(self, lm, pos, removed, added):
+        for _ in range(removed):
+            self.watches.pop(pos).unwatch()
+        for i in range(added):
+            exp = Gtk.PropertyExpression.new(self.lm.get_item_type(), None, self.prop_name)
+            self.watches.insert(pos+i, exp.watch(self.lm.get_item(pos+i), lambda: self.compute_sum()))
+
+        self.compute_sum()
+
+    def compute_sum(self):
+        n = 0
+        for item in LMIter(self.lm):
+            n += item.get_property(self.prop_name)
+
+        self.props.sum = n

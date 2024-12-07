@@ -22,6 +22,7 @@ configure_file(
 drawing_sources = [
 	'__init__.py',
 	'main.py',
+	'misc.py',
 ]
 
 install_data(drawing_sources, install_dir: moduledir)
