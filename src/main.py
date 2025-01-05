@@ -4,8 +4,9 @@ from gi.repository import Gtk, Gdk, Gio, Pango
 from gi.repository import GObject, GLib
 gi.require_version('giraffe', '4')
 from gi.repository import giraffe
+import dbus
 
-import json, time
+import json, time, os
 from urllib import request
 import threading
 
@@ -21,14 +22,16 @@ class AppRecord(giraffe.NamedPieSegment):
     disabled = GObject.Property(type=bool, default=False)
     app_id   = GObject.Property(type=str)
     running_time = GObject.Property(type=int)
+
+    donate_link = GObject.Property(type=str)
     appstream_info: {}
 
     def __init__(self, id, hours, **kwargs):
         super().__init__(**kwargs)
 
         self.props.app_id = self.props.title = id
+        self.bind_property("running-time", self, "segmt-val", GObject.BindingFlags.SYNC_CREATE)
         self.running_time = hours
-        self.bind_property("segmt-val", self, "running-time", GObject.BindingFlags.SYNC_CREATE)
 
         self.appstream_info = None
         self.begin_load_appstream()
@@ -49,10 +52,13 @@ class AppRecord(giraffe.NamedPieSegment):
 
     def load_appstream(self):
         try:
-            self.appstream_info = json.loads(request.urlopen("https://flathub.org/api/v2/appstream/" + self.props.title).read().decode('utf-8'))
-            self.set_title(self.appstream_info["name"])
-        except Exception:
-            print(f'Error fetching information for {self.props.title}')
+            self.appstream_info = json.loads(request.urlopen("https://flathub.org/api/v2/appstream/" + self.props.app_id).read().decode('utf-8'))
+            
+            self.props.title = self.appstream_info["name"]
+            self.props.donate_link = self.appstream_info['urls'].get('donation')    # else None
+        except Exception as err:
+            # raise err
+            print(f'Error fetching information for {self.props.title}:', err)
 
 class DonationRow(Gtk.Box):
     __gtype_name__ = 'DonationRow'
@@ -65,6 +71,7 @@ class DonationRow(Gtk.Box):
         super().__init__(**kwargs)
 
         self.props.orientation = Gtk.Orientation.HORIZONTAL
+        self.props.spacing = 12
 
         # Name
         l = Gtk.Label(
@@ -79,16 +86,30 @@ class DonationRow(Gtk.Box):
         )
         exp.bind(l, "label", self)
 
+        # Button
+        b = Gtk.LinkButton()
+        def update_donate_button(*args):
+            url = self.props.app.props.donate_link
+            if url:
+                b.props.visible = True
+                b.props.uri = url
+                b.props.label = GLib.Uri.parse(url, GLib.UriFlags.NONE).get_host()
+            else:
+                b.props.visible = False
+        exp = Gtk.PropertyExpression.new(
+            AppRecord,
+            Gtk.PropertyExpression.new(DonationRow, None, "app"),
+            "donate-link"
+        )
+        exp.watch(self, update_donate_button)     # FIXME: Gotta unbind this when the `.app` changes.
+        self.append(b)
+
         # Contribution
         l = Gtk.Label()
         def update_label(*args):
             l.props.label = f'${self.props.contribution}'
         self.connect('notify::contribution', update_label)
         self.append(l)
-
-        def fun(*args):
-            print(args)
-            return 0
 
         exp = Gtk.ClosureExpression.new(
             int,
@@ -109,9 +130,12 @@ class DonationRow(Gtk.Box):
         )
         exp.bind(self, "contribution", None)
 
+
 @Gtk.Template(resource_path='/com/github/albert-tomanek/letsfundlinux/layout/main.ui')
 class MainWindow(Gtk.ApplicationWindow):
     __gtype_name__ = 'MainWindow'
+
+    settings: Gio.Settings
 
     # Properties
     app_blocklist = GObject.Property(type=str)
@@ -143,16 +167,17 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self.init_ui()
         self.init_gsettings()
+        self.first_launch_tasks()
 
         self.begin_load_app_usage()
 
     def init_ui(self):
         # Chart page
         self.apps_chart = giraffe.AbsolutePie.new(self.props.applications)
+        self.apps_chart_hole.append(self.apps_chart)
         self.apps_chart.props.frame_instead_of_popover = True
         self.apps_chart.connect('need-popover-contents', lambda _, s: self.label_app_segmt(s))
-        self.apps_chart_hole.append(self.apps_chart)
-
+        
         # Donate page
         def on_donation_changed(*args):
             try:
@@ -172,9 +197,44 @@ class MainWindow(Gtk.ApplicationWindow):
         self.donations_list.props.factory = new_signal_list_item_factory(setup=setup_row, bind=bind_item)
 
     def init_gsettings(self):
-        settings = Gio.Settings.new("com.github.albert-tomanek.letsfundlinux")
-        settings.bind("app-blocklist", self, "app-blocklist", Gio.SettingsBindFlags.DEFAULT)
-        self.connect("notify::app-blocklist", self.on_app_blocklist_notify)
+        self.settings = Gio.Settings.new("com.github.albert-tomanek.letsfundlinux")
+
+    def first_launch_tasks(self):
+        if not self.settings.get_value('did-register-autostart'):
+            try:
+                # https://github.com/telegramdesktop/tdesktop/pull/7077/files
+                # https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Background.html
+                # gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop
+
+                bus = dbus.SessionBus()
+
+                # Access the Background interface on the xdg-desktop-portal
+                proxy = bus.get_object("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
+                interface = dbus.Interface(proxy, dbus_interface="org.freedesktop.portal.Background")
+
+                # Make the RequestBackground call
+                response = interface.RequestBackground('', {
+                    'reason': "Keep track of apps you use to know how much of your donation each deserves.",
+                    'autostart': True,
+                    'commandline': ["/app/bin/app_logger.py"],
+                    'dbus-activatable': False
+                })
+
+                print("Autostart response:", response)
+                print("Autostart enabled successfully.")
+                
+                self.settings.set_boolean('did-register-autostart', True)
+            except dbus.DBusException as e:
+                print(f"Could not register background script: {e}")
+
+
+    def save_blocklists(self, *args):
+        encountered_apps = [app.props.app_id for app in LMIter(self.props.applications)]
+        blocked_apps     = [app.props.app_id for app in LMIter(self.props.applications) if app.props.disabled]
+        blocked_apps    += [id for id in self.settings.get_value('app-blocklist') if id not in encountered_apps]    # The list might include apps for which we can not check if they are `.disabled`
+
+        self.settings.set_strv('app-blocklist', blocked_apps)
+        print('blocked apps:', blocked_apps)
 
     def label_app_segmt(self, segmt):
         assert isinstance(segmt, AppRecord)
@@ -189,10 +249,12 @@ class MainWindow(Gtk.ApplicationWindow):
         segmt.bind_property("title", l, "label", GObject.BindingFlags.SYNC_CREATE)
         b.append(l)
 
-        b.append(Gtk.Label(label=f"{int(segmt.props.segmt_val // 3600)}h {int((segmt.props.segmt_val % 3600) // 60)}m"))
+        b.append(Gtk.Label(label=f"{int(segmt.props.running_time // 3600)}h {int((segmt.props.running_time % 3600) // 60)}m"))
 
         sw = Gtk.Switch(halign=Gtk.Align.CENTER)
-        segmt.bind_property('disabled', sw, 'state', GObject.BindingFlags.SYNC_CREATE|GObject.BindingFlags.BIDIRECTIONAL|GObject.BindingFlags.INVERT_BOOLEAN)
+        segmt.bind_property('disabled', sw, 'active', GObject.BindingFlags.SYNC_CREATE|GObject.BindingFlags.BIDIRECTIONAL|GObject.BindingFlags.INVERT_BOOLEAN)
+        sw.connect('notify::state', self.save_blocklists)
+        sw.connect('notify::state', lambda *args: self.apps_chart.force_update())
         b.append(sw)
         return b
 
@@ -202,17 +264,17 @@ class MainWindow(Gtk.ApplicationWindow):
         thread.start()
 
     def load_app_usage(self):
-        with open('/home/albert/Projects/LetsFundLinux/app_log.txt') as f:
+        with open(os.getenv('HOME') + '/.var/app/com.github.alberttomanek.letsfundlinux/data/app_log.txt') as f:
             log = [json.loads(line) for line in f.readlines()]
         
         if len(log) < 2:
             return
 
         for p, q in zip(log[:-1], log[1:]):
-            # time.sleep(0.01)
+            time.sleep(0.01)
             timediff = q['time'] - p['time']
 
-            if timediff < SNAPSHOT_INTERVAL:   # Suspiciously long intervals mean that the computer was probabl off between them.
+            if timediff < 3 * SNAPSHOT_INTERVAL:   # Suspiciously long intervals mean that the computer was probabl off between them.
                 self.props.total_running_time += timediff
 
                 # Add the time difference to each of the apps that were running in both snapshots
@@ -222,14 +284,12 @@ class MainWindow(Gtk.ApplicationWindow):
                         extant_record, idx = list_model_find(self.props.applications, lambda record: record.props.app_id == app_id)
 
                         if extant_record:
-                            extant_record.props.segmt_val += timediff   # Increase the running time of an app already in our list
-                            # self.segment_data_updated()
+                            extant_record.props.running_time += timediff   # Increase the running time of an app already in our list
                         else:
-                            self.props.applications.append(AppRecord(app_id, timediff, disabled=(app in self.props.app_blocklist.split(','))))     # An append operation on a ListStore calls the `items-changed` signal automatically. An update to one of the items' props does not.
+                            self.props.applications.append(AppRecord(app_id, timediff, disabled=(app_id in self.settings.get_value('app-blocklist'))))
 
         # self.linux = AppRecord('GNU/Linux project', self.props.total_running_time)
         # self.props.applications.append(self.linux)
-        # self.props.applications.append(AppRecord('org.kde.audiotube', 100))
 
     def on_app_blocklist_notify(self, *args):
         for app in LMIter(self.props.applications):
@@ -258,9 +318,9 @@ class MainWindow(Gtk.ApplicationWindow):
     def on_include_os_button_checked(self, checkbutton):
         pass
         if checkbutton.get_active():
-            self.linux.segmt_val = self.props.total_running_time
+            self.linux.running_time = self.props.total_running_time
         else:
-            self.linux.segmt_val = 0
+            self.linux.running_time = 0
         
         self.segment_data_updated()
 

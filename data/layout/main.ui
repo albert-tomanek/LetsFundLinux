@@ -2,7 +2,7 @@
 <!-- Created with Cambalache 0.90.4 -->
 <interface>
   <!-- interface-name main.ui -->
-  <requires lib="gtk" version="4.12"/>
+  <requires lib="gtk" version="4.8"/>
   <template class="MainWindow" parent="GtkApplicationWindow">
     <property name="height-request">400</property>
     <property name="title">Let's Fund Linux</property>

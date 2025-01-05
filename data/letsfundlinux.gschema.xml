@@ -1,11 +1,19 @@
 <schemalist>
   <schema id="com.github.albert-tomanek.letsfundlinux" path="/com/github/albert-tomanek/letsfundlinux/" gettext-domain="letsfundlinux">
 
-    <key name="app-blocklist" type="s">
-      <default>''</default>
+    <key name="app-blocklist" type="as">
+      <default>[]</default>
       <summary>List of apps to block from donations.</summary>
       <description>
-        App IDs separated by ','.
+        Array of app IDs.
+      </description>
+    </key>
+
+    <key name="did-register-autostart" type="b">
+      <default>false</default>
+      <summary>The app needs to register its background service upon first launch.</summary>
+      <description>
+        The app needs to register its background service upon first launch.
       </description>
     </key>
 

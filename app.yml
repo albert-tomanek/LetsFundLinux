@@ -1,8 +1,13 @@
+# https://docs.flatpak.org/en/latest/flatpak-builder-command-reference.html#flatpak-manifest
+
 id: com.github.alberttomanek.letsfundlinux
 runtime: org.gnome.Platform
 runtime-version: '47'
 sdk: org.gnome.Sdk
 command: run_app.sh
+build-options:
+  build-args:
+    - --share=network
 finish-args:
   - --socket=x11
   - --socket=wayland
@@ -10,8 +15,13 @@ finish-args:
   - --share=network
   - --socket=system-bus
   - --socket=session-bus
+  - --talk-name=org.freedesktop.Flatpak
 modules:
   - giraffe_toolkit.yml
+  - name: python-packages
+    buildsystem: simple
+    build-commands:
+      - pip3 install --prefix=/app dbus-python
   - name: app
     buildsystem: meson
     sources:
@@ -27,3 +37,10 @@ modules:
     buildsystem: simple
     build-commands:
       - cp run_app.sh /app/bin/
+  - name: background_script
+    sources:
+      - type: file
+        path: app_logger.py
+    buildsystem: simple
+    build-commands:
+      - cp app_logger.py /app/bin/
