@@ -2,7 +2,7 @@
 <!-- Created with Cambalache 0.90.4 -->
 <interface>
   <!-- interface-name main.ui -->
-  <requires lib="gtk" version="4.8"/>
+  <requires lib="gtk" version="4.12"/>
   <template class="MainWindow" parent="GtkApplicationWindow">
     <property name="height-request">400</property>
     <property name="title">Let's Fund Linux</property>
@@ -117,6 +117,17 @@
                       </object>
                     </child>
                     <child>
+                      <object class="GtkLabel">
+                        <property name="css-classes">body</property>
+                        <property name="halign">end</property>
+                        <property name="hexpand">True</property>
+                        <property name="justify">right</property>
+                        <property name="label">&lt;i&gt;App not on here? It's probably missing donation info — you can &lt;a href="https://github.com/albert-tomanek/LetsFundLinux-data/"&gt;add it manually&lt;/a&gt;.&lt;/i&gt;</property>
+                        <property name="margin-end">6</property>
+                        <property name="use-markup">True</property>
+                      </object>
+                    </child>
+                    <child>
                       <object class="GtkListView" id="donations_list">
                         <property name="css-classes">rich-list</property>
                         <property name="height-request">0</property>
@@ -144,6 +155,18 @@
                     <layout>
                       <property name="column">2</property>
                       <property name="row">0</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="reminder_button">
+                    <property name="css-classes">suggested-action</property>
+                    <property name="halign">center</property>
+                    <property name="label">Ok</property>
+                    <layout>
+                      <property name="column">0</property>
+                      <property name="column-span">3</property>
+                      <property name="row">1</property>
                     </layout>
                   </object>
                 </child>

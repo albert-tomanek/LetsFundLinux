@@ -23,7 +23,8 @@ class AppRecord(giraffe.NamedPieSegment):
     app_id   = GObject.Property(type=str)
     running_time = GObject.Property(type=int)
 
-    donate_link = GObject.Property(type=str)
+    donate_link = GObject.Property(type=str, default="")
+    has_donate_link = GObject.Property(type=bool, default=False)
     appstream_info: {}
 
     def __init__(self, id, hours, **kwargs):
@@ -31,6 +32,7 @@ class AppRecord(giraffe.NamedPieSegment):
 
         self.props.app_id = self.props.title = id
         self.bind_property("running-time", self, "segmt-val", GObject.BindingFlags.SYNC_CREATE)
+        self.bind_property("donate-link", self, "has-donate-link", GObject.BindingFlags.DEFAULT, lambda b, link: bool(link))
         self.running_time = hours
 
         self.appstream_info = None
@@ -114,7 +116,7 @@ class DonationRow(Gtk.Box):
         exp = Gtk.ClosureExpression.new(
             int,
             lambda _, amount, tot_t, this_t: int(amount * (this_t / tot_t)) if tot_t else 0,
-            [
+            [   # The results of these expressions are passed to the lambda. They are also watched for updates.
                 Gtk.PropertyExpression.new(MainWindow,
                     Gtk.ObjectExpression.new(mw),
                 "donation-total"),
@@ -155,14 +157,46 @@ class MainWindow(Gtk.ApplicationWindow):
     donate_amount     = Gtk.Template.Child()
     donations_list    = Gtk.Template.Child()
 
+    reminder_button   = Gtk.Template.Child()
     reminder_unit_box = Gtk.Template.Child()
 
     def __init__(self, **kwargs):
         super(Gtk.ApplicationWindow, self).__init__(**kwargs)
         self.init_template()
 
+        def lmda(a, link):
+            # print(a.props.app_id, a.props.running_time, bool(a.props.donate_link), a.props.donate_link)
+            def pr(*args):
+                print(bool(a.props.donate_link), a.props.donate_link)
+                # self.props.applications.items_changed(0, self.props.applications.get_n_items(), self.props.applications.get_n_items())
+            a.connect('notify::donate-link', pr)
+            return (a.props.running_time > 300)
+
         self.props.applications = Gio.ListStore(item_type=AppRecord)
-        sum = ListSum(self.props.applications, "running-time")
+
+        def filter_func(obj):
+            # def invoke_update(*args):
+            #     print('update')
+            #     filt.changed(Gtk.FilterChange.DIFFERENT)
+            # obj.connect('notify::donate-link', invoke_update)
+            return False
+            # return bool(obj.props.donate_link)
+        filt = Gtk.CustomFilter.new(filter_func)
+        self.donatable          = Gtk.FilterListModel.new(
+            self.props.applications,
+            # filt
+            Gtk.BoolFilter(
+                expression=Gtk.PropertyExpression.new(AppRecord, None, "has-donate-link")
+                # expression=Gtk.ClosureExpression.new(
+                #     bool,
+                #     lmda,
+                #     # lambda obj, donate_link: bool(donate_link),
+                #     [Gtk.PropertyExpression.new(AppRecord, None, "donate-link")]
+                # ),
+            )
+        )
+        print(self.donatable.get_item_type())
+        sum = ListSum(self.donatable, "running-time", _item_type=AppRecord)
         sum.bind_property("sum", self, "total-app-time")
 
         self.init_ui()
@@ -188,7 +222,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.donate_button.set_sensitive(False)
         self.donate_amount.connect("notify::text", on_donation_changed)
 
-        no_selection = Gtk.NoSelection(model=self.applications)
+        no_selection = Gtk.NoSelection(model=self.donatable)
         self.donations_list.props.model = no_selection
         def setup_row(fac, li):
             li.props.child = DonationRow(self)
@@ -237,6 +271,8 @@ class MainWindow(Gtk.ApplicationWindow):
         print('blocked apps:', blocked_apps)
 
     def label_app_segmt(self, segmt):
+        # This creates the UI in the box next to the pie chart every time a new segment is hovered over.
+
         assert isinstance(segmt, AppRecord)
 
         b = Gtk.Box(
@@ -256,6 +292,7 @@ class MainWindow(Gtk.ApplicationWindow):
         sw.connect('notify::state', self.save_blocklists)
         sw.connect('notify::state', lambda *args: self.apps_chart.force_update())
         b.append(sw)
+
         return b
 
     def begin_load_app_usage(self):
@@ -274,12 +311,15 @@ class MainWindow(Gtk.ApplicationWindow):
             time.sleep(0.01)
             timediff = q['time'] - p['time']
 
-            if timediff < 3 * SNAPSHOT_INTERVAL:   # Suspiciously long intervals mean that the computer was probabl off between them.
+            if timediff < 3 * SNAPSHOT_INTERVAL:   # Suspiciously long intervals mean that the computer was probably off between them.
                 self.props.total_running_time += timediff
 
                 # Add the time difference to each of the apps that were running in both snapshots
                 for app_id in q['running']:
                     # time.sleep(0.1)
+                    if app_id == 'com.github.alberttomanek.letsfundlinux':
+                        continue    # Our script will be running in the background -- don't display it.
+
                     if app_id in p['running']:
                         extant_record, idx = list_model_find(self.props.applications, lambda record: record.props.app_id == app_id)
 

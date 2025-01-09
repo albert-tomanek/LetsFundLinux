@@ -43,8 +43,9 @@ def new_signal_list_item_factory(setup=None, teardown=None, bind=None, unbind=No
 class ListSum(GObject.Object):
     sum = GObject.Property(type=int)
 
-    def __init__(self, lm, prop_name, **kwargs):
+    def __init__(self, lm, prop_name, _item_type=None, **kwargs):
         super(GObject.Object, self).__init__(**kwargs)
+        self._item_type = _item_type  # This is a hack because Gtk.FilterListModel does not seem to pass through the item type from the list it's filtering.
 
         self.lm, self.prop_name = lm, prop_name
         self.watches = []   # The objects in this array keep alive callbacks listening to updates on the object in the equivalent place in this.lm
@@ -56,7 +57,7 @@ class ListSum(GObject.Object):
         for _ in range(removed):
             self.watches.pop(pos).unwatch()
         for i in range(added):
-            exp = Gtk.PropertyExpression.new(self.lm.get_item_type(), None, self.prop_name)
+            exp = Gtk.PropertyExpression.new(self._item_type, None, self.prop_name)
             self.watches.insert(pos+i, exp.watch(self.lm.get_item(pos+i), lambda: self.compute_sum()))
 
         self.compute_sum()
