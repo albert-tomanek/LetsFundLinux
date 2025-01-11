@@ -14,8 +14,6 @@ from .misc import *
 
 SNAPSHOT_INTERVAL = 5 * 60
 
-# https://docs.gtk.org/glib/struct.VariantType.html#gvariant-type-strings
-
 class AppRecord(giraffe.NamedPieSegment):
     __gtype_name__ = 'AppRecord'
 
@@ -23,6 +21,10 @@ class AppRecord(giraffe.NamedPieSegment):
     app_id   = GObject.Property(type=str)
     running_time = GObject.Property(type=int)
 
+    # Priority (higher overrides):
+    # 0. flathub donate link
+    # 1. apps.scraped.json (scraped from the above)
+    # 2. apps.json
     donate_link = GObject.Property(type=str, default="")
     has_donate_link = GObject.Property(type=bool, default=False)
     appstream_info: {}
@@ -174,28 +176,22 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self.props.applications = Gio.ListStore(item_type=AppRecord)
 
-        def filter_func(obj):
-            # def invoke_update(*args):
-            #     print('update')
-            #     filt.changed(Gtk.FilterChange.DIFFERENT)
-            # obj.connect('notify::donate-link', invoke_update)
-            return False
-            # return bool(obj.props.donate_link)
-        filt = Gtk.CustomFilter.new(filter_func)
-        self.donatable          = Gtk.FilterListModel.new(
+        def filter_func(app_record):
+            def invoke_update(*args):       # The reason we have to do this so inelegantly is because there is a bug in GTK and either the FilterListModel or the GtkFilter does not respond to changes in properties of objects in the list. https://discourse.gnome.org/t/refresh-filterlistmodel-after-liststore-changed/9291
+                print('update')
+                filt.changed(Gtk.FilterChange.DIFFERENT)    # Tell anything displaying the filter to reevaluate it
+            
+            if not 'did_register_update_listener' in dir(app_record):
+                app_record.did_register_update_listener = True
+                app_record.connect('notify::donate-link', invoke_update)
+            
+            return bool(app_record.props.donate_link)
+        
+        self.donatable = Gtk.FilterListModel.new(
             self.props.applications,
-            # filt
-            Gtk.BoolFilter(
-                expression=Gtk.PropertyExpression.new(AppRecord, None, "has-donate-link")
-                # expression=Gtk.ClosureExpression.new(
-                #     bool,
-                #     lmda,
-                #     # lambda obj, donate_link: bool(donate_link),
-                #     [Gtk.PropertyExpression.new(AppRecord, None, "donate-link")]
-                # ),
-            )
+            Gtk.CustomFilter.new(filter_func)
         )
-        print(self.donatable.get_item_type())
+        
         sum = ListSum(self.donatable, "running-time", _item_type=AppRecord)
         sum.bind_property("sum", self, "total-app-time")
 
