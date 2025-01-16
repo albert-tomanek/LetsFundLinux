@@ -18,7 +18,7 @@
 	(1,29,"GtkLabel",None,21,None,None,None,None,None,None),
 	(1,30,"GtkBox",None,21,None,None,None,None,None,None),
 	(1,32,"GtkComboBoxText","reminder_unit_box",30,None,None,None,1,None,None),
-	(1,34,"GtkEntry",None,30,None,None,None,-1,None,None),
+	(1,34,"GtkEntry","reminder_delay",30,None,None,None,-1,None,None),
 	(1,35,"GtkCheckButton","include_os_button",23,None,None,None,4,None,None),
 	(1,36,"GtkLabel",None,23,None,None,None,4,None,None),
 	(1,37,"GtkBox","websites_chart_hole",23,None,None,None,4,None,None),
@@ -32,8 +32,8 @@
 	(1,80,"GtkLabel",None,79,None,None,None,None,None,None),
 	(1,81,"GtkEditableLabel","donate_amount",79,None,None,None,1,None,None),
 	(1,82,"GtkButton","donate_button",78,None,None,None,1,None,None),
-	(1,83,"GtkListView","donations_list",52,None,None,None,2,None,None),
-	(1,84,"GtkLabel",None,52,None,None,None,1,None,None),
+	(1,83,"GtkListView","donations_list",52,None,None,None,1,None,None),
+	(1,84,"GtkLabel",None,52,None,None,None,2,None,None),
 	(1,85,"GtkButton","reminder_button",21,None,None,None,-1,None,None)
   </object>
   <object_property>
@@ -88,11 +88,12 @@
 	(1,40,"GtkButton","icon-name","emblem-system-symbolic",None,None,None,None,None,None,None,None,None),
 	(1,40,"GtkWidget","css-classes","flat",None,None,None,None,None,None,None,None,None),
 	(1,52,"GtkOrientable","orientation","vertical",None,None,None,None,None,None,None,None,None),
-	(1,52,"GtkWidget","valign","center",None,None,None,None,None,None,None,None,None),
+	(1,52,"GtkWidget","vexpand","True",None,None,None,None,None,None,None,None,None),
 	(1,78,"GtkBox","spacing","12",None,None,None,None,None,None,None,None,None),
 	(1,78,"GtkOrientable","orientation","vertical",None,None,None,None,None,None,None,None,None),
 	(1,78,"GtkWidget","halign","center",None,None,None,None,None,None,None,None,None),
-	(1,78,"GtkWidget","height-request","240",None,None,None,None,None,None,None,None,None),
+	(1,78,"GtkWidget","margin-bottom","100",None,None,None,None,None,None,None,None,None),
+	(1,78,"GtkWidget","margin-top","100",None,None,None,None,None,None,None,None,None),
 	(1,78,"GtkWidget","valign","center",None,None,None,None,None,None,None,None,None),
 	(1,78,"GtkWidget","vexpand","True",None,None,None,None,None,None,None,None,None),
 	(1,79,"GtkWidget","halign","center",None,None,None,None,None,None,None,None,None),
@@ -115,8 +116,9 @@
 	(1,84,"GtkWidget","css-classes","body",None,None,None,None,None,None,None,None,None),
 	(1,84,"GtkWidget","halign","end",None,None,None,None,None,None,None,None,None),
 	(1,84,"GtkWidget","hexpand","True",None,None,None,None,None,None,None,None,None),
+	(1,84,"GtkWidget","margin-bottom","8",None,None,None,None,None,None,None,None,None),
 	(1,84,"GtkWidget","margin-end","6",None,None,None,None,None,None,None,None,None),
-	(1,85,"GtkButton","label","Ok",None,None,None,None,None,None,None,None,None),
+	(1,84,"GtkWidget","margin-top","8",None,None,None,None,None,None,None,None,None),
 	(1,85,"GtkWidget","css-classes","suggested-action",None,None,None,None,None,None,None,None,None),
 	(1,85,"GtkWidget","halign","center",None,None,None,None,None,None,None,None,None)
   </object_property>

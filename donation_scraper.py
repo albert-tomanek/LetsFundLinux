@@ -3,6 +3,8 @@ from urllib.request import urlopen, Request
 from urllib.parse import urlparse
 import urllib
 
+from src.donation_sites import donate_sites, get_donate_site
+
 URL_REGEX = r'https?:\/\/(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_\+.~#?&//=]*)'
 
 RED, GREEN, END = '\033[91m', '\033[92m', '\033[0m'
@@ -14,27 +16,6 @@ RED, GREEN, END = '\033[91m', '\033[92m', '\033[0m'
 # https://inkscape.org/support-us/donate/
 # https://tuta.com/community#donate
 # https://www.blender.org/foundation/donation-payment/
-
-donate_sites = {
-    # "custom"      # Used in code if none of the below
-
-    "paypal": r"(paypal\.me/)|(paypal\.com/paypalme/)|(paypal\.com/donate.*hosted_button_id=)",
-    "patreon": r"patreon\.com/",
-    "opencollective": r"opencollective\.com/",
-    "liberapay": r"liberapay\.com/(?!assets)",
-    "ko-fi": r"ko-fi\.com/",
-    "kde": r"kde\.org/",
-    "github": r"github\.com/sponsors/",
-    "buymeacoffee": r"buymeacoffee\.com/",
-
-    "IBAN": r"\b[A-Z]{2}\d\d(?:(?: ?[A-Z\d]{4}){2,6} ?[A-Z\d]{3}|( ?[A-Z\d]{4}){3,7}(?: ?[A-Z\d]{1,2})?)\b"
-}
-
-def get_donate_site(url):
-    for site, pat in donate_sites.items():
-        if re.findall(pat, url):
-            return site
-    return None
 
 def scrape_static_paypal_button(webpage_text):
     # <form action="https://www.paypal.com/cgi-bin/webscr" method="post" name="PPdonateForm">
@@ -99,7 +80,6 @@ if __name__ == "__main__":
 
             if get_donate_site(donate_link):
                 print("\t\tConforms, skipping.")    # Don't output an override as an override is not needed
-                # output.write('\t' + json.dumps({"id": id, "funding": {get_donate_site(donate_link): donate_link}}) + ',\n')
                 continue
 
             # Visit the donation page to scrape it
@@ -109,7 +89,7 @@ if __name__ == "__main__":
 
                 if scraped_links:
                     print("\t\tFound", ', '.join(t[0] for t in scraped_links))
-                    output.write('\t' + json.dumps({"id": id, "funding": dict(scraped_links)}) + ',\n')
+                    output.write('\t' + json.dumps({"id": id, "funding": dict(scraped_links)}) + ',\n')     # FIXME: We need a streaming JSON writer, the final comma must not be there.
                     output.flush()
                 else:
                     print(RED+"\t\tNo links found."+END)

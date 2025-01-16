@@ -6,13 +6,59 @@ gi.require_version('giraffe', '4')
 from gi.repository import giraffe
 import dbus
 
-import json, time, os
+import json, time, os, time
 from urllib import request
+from urllib.parse import urlparse
 import threading
 
 from .misc import *
+from .donation_sites import get_donate_site
 
-SNAPSHOT_INTERVAL = 5 * 60
+# https://gist.github.com/diosmosis/1132418
+
+class ContribData(GObject.Object):
+    '''
+    The reason these were put into an Object is so that
+    1) all AppRecords can hold a reference to it, and
+    2) all AppRecords can listen to updates in a single spot.
+    '''
+
+    __gtype_name__ = 'ContribData'
+
+    apps: {}
+    apps_scraped: {}
+    websites: []
+    @GObject.Signal(name='updated')
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._base_url = 'https://raw.githubusercontent.com/albert-tomanek/LetsFundLinux-data/refs/heads/master/'
+
+        self.apps = {}
+        self.apps_scraped = {}
+        self.websites = []
+
+        self.begin_fetch_data()
+
+    def begin_fetch_data(self):
+        thread = threading.Thread(target=self.fetch_data)
+        thread.daemon = True
+        thread.start()
+
+    def fetch_data(self):
+        print('Downloading contrib data...')
+
+        try:
+            # We use the ID as the key for quicker lookup. The reason we don't have this in the JSON is for forwards compatibility, in case we introduce things other than flatpaks in the future.
+            self.apps         = dict((ent['id'], ent['funding']) for ent in json.loads(request.urlopen(self._base_url + 'apps.json').read().decode('utf-8')))
+            self.apps_scraped = dict((ent['id'], ent['funding']) for ent in json.loads(request.urlopen(self._base_url + 'apps.scraped.json').read().decode('utf-8')))
+            self.websites     =                                             json.loads(request.urlopen(self._base_url + 'websites.json').read().decode('utf-8'))
+
+            # self.emit('updated')  # Egh. Signals may onle be called from main thread.
+            print('Loaded contrib data.')
+
+        except Exception as err:
+            print(f'Error fetching contributed metadata:', err)
 
 class AppRecord(giraffe.NamedPieSegment):
     __gtype_name__ = 'AppRecord'
@@ -21,24 +67,28 @@ class AppRecord(giraffe.NamedPieSegment):
     app_id   = GObject.Property(type=str)
     running_time = GObject.Property(type=int)
 
-    # Priority (higher overrides):
-    # 0. flathub donate link
-    # 1. apps.scraped.json (scraped from the above)
-    # 2. apps.json
-    donate_link = GObject.Property(type=str, default="")
+    donate_links = GObject.Property(type=GObject.TYPE_PYOBJECT)     # Gotta .notify_property() this one when changing its value (or set it to itself).
     has_donate_link = GObject.Property(type=bool, default=False)
     appstream_info: {}
 
-    def __init__(self, id, hours, **kwargs):
+    def __init__(self, id, hours, contrib_data, **kwargs):
         super().__init__(**kwargs)
 
+        self.props.running_time = hours
+
+        # Segment stuff
         self.props.app_id = self.props.title = id
         self.bind_property("running-time", self, "segmt-val", GObject.BindingFlags.SYNC_CREATE)
-        self.bind_property("donate-link", self, "has-donate-link", GObject.BindingFlags.DEFAULT, lambda b, link: bool(link))
-        self.running_time = hours
+
+        self.props.donate_links = {}
+        self.bind_property("donate-links", self, "has-donate-link", GObject.BindingFlags.DEFAULT, lambda _, dic: any(dic))
 
         self.appstream_info = None
         self.begin_load_appstream()
+
+        # Overrides
+        contrib_data.connect('updated', lambda *args: self.load_contrib_data(contrib_data))
+        self.load_contrib_data(contrib_data)
 
     def do_get_segmt_color(self, color: Gdk.RGBA, idx_in_gradient: int):    # `do_*` is how you do overrides in PyGObject
         if self.props.disabled:
@@ -59,10 +109,29 @@ class AppRecord(giraffe.NamedPieSegment):
             self.appstream_info = json.loads(request.urlopen("https://flathub.org/api/v2/appstream/" + self.props.app_id).read().decode('utf-8'))
             
             self.props.title = self.appstream_info["name"]
-            self.props.donate_link = self.appstream_info['urls'].get('donation')    # else None
+
+            donate_link = self.appstream_info['urls'].get('donation')    # else None
+
+            if donate_link:
+                site = get_donate_site(donate_link) or "custom" # Work out which of the keys the link actually belongs under
+                self.props.donate_links[site] = donate_link
+                self.notify('donate-links')
+
         except Exception as err:
-            # raise err
             print(f'Error fetching information for {self.props.title}:', err)
+
+    def load_contrib_data(self, contrib_data):
+        # First override with scraped data
+        if self.props.app_id in contrib_data.apps_scraped:
+            for site, link in contrib_data.apps_scraped[self.props.app_id].items():
+                self.props.donate_links[site] = link
+
+        # Then override that with the manual data
+        if self.props.app_id in contrib_data.apps:
+            for site, link in contrib_data.apps[self.props.app_id].items():
+                self.props.donate_links[site] = link
+
+        self.notify('donate-links')
 
 class DonationRow(Gtk.Box):
     __gtype_name__ = 'DonationRow'
@@ -91,22 +160,19 @@ class DonationRow(Gtk.Box):
         exp.bind(l, "label", self)
 
         # Button
-        b = Gtk.LinkButton()
-        def update_donate_button(*args):
-            url = self.props.app.props.donate_link
-            if url:
-                b.props.visible = True
-                b.props.uri = url
-                b.props.label = GLib.Uri.parse(url, GLib.UriFlags.NONE).get_host()
-            else:
-                b.props.visible = False
+        links_label = Gtk.Label(use_markup=True)
+        def update_donate_text(*args):
+            links: [(str, str)] = list(self.props.app.props.donate_links.items())
+            links.sort(key=lambda t: t[0])
+
+            links_label.props.label = ', '.join(f'<a href="{link}">{urlparse(link).netloc}</a>' for site, link in links)
         exp = Gtk.PropertyExpression.new(
             AppRecord,
             Gtk.PropertyExpression.new(DonationRow, None, "app"),
-            "donate-link"
+            "donate-links"
         )
-        exp.watch(self, update_donate_button)     # FIXME: Gotta unbind this when the `.app` changes.
-        self.append(b)
+        exp.watch(self, update_donate_text)     # FIXME: Gotta unbind this when the `.app` changes.
+        self.append(links_label)
 
         # Contribution
         l = Gtk.Label()
@@ -134,7 +200,6 @@ class DonationRow(Gtk.Box):
         )
         exp.bind(self, "contribution", None)
 
-
 @Gtk.Template(resource_path='/com/github/albert-tomanek/letsfundlinux/layout/main.ui')
 class MainWindow(Gtk.ApplicationWindow):
     __gtype_name__ = 'MainWindow'
@@ -142,14 +207,14 @@ class MainWindow(Gtk.ApplicationWindow):
     settings: Gio.Settings
 
     # Properties
-    app_blocklist = GObject.Property(type=str)
-
     applications  = GObject.Property(type=Gio.ListStore)
     linux: AppRecord
 
     total_running_time = GObject.Property(type=int, default=0, blurb="overlap of all apps")
     total_app_time     = GObject.Property(type=int, default=0, blurb="time of all apps summed together")
     donation_total     = GObject.Property(type=int, default=0)
+
+    next_reminder_time = GObject.Property(type=int, default=-1)
 
     # Widgets
     apps_chart_hole     = Gtk.Template.Child()
@@ -160,20 +225,24 @@ class MainWindow(Gtk.ApplicationWindow):
     donations_list    = Gtk.Template.Child()
 
     reminder_button   = Gtk.Template.Child()
+    reminder_delay    = Gtk.Template.Child()
     reminder_unit_box = Gtk.Template.Child()
 
     def __init__(self, **kwargs):
         super(Gtk.ApplicationWindow, self).__init__(**kwargs)
         self.init_template()
 
-        def lmda(a, link):
-            # print(a.props.app_id, a.props.running_time, bool(a.props.donate_link), a.props.donate_link)
-            def pr(*args):
-                print(bool(a.props.donate_link), a.props.donate_link)
-                # self.props.applications.items_changed(0, self.props.applications.get_n_items(), self.props.applications.get_n_items())
-            a.connect('notify::donate-link', pr)
-            return (a.props.running_time > 300)
+        self.init_props()
 
+        self.init_ui()
+        self.init_gsettings()
+        self.do_first_launch_tasks()
+
+        self.contrib_data = ContribData()
+
+        self.begin_load_app_usage()
+
+    def init_props(self):
         self.props.applications = Gio.ListStore(item_type=AppRecord)
 
         def filter_func(app_record):
@@ -183,23 +252,19 @@ class MainWindow(Gtk.ApplicationWindow):
             
             if not 'did_register_update_listener' in dir(app_record):
                 app_record.did_register_update_listener = True
-                app_record.connect('notify::donate-link', invoke_update)
+                app_record.connect('notify::donate-links', invoke_update)
+                app_record.connect('notify::disabled', invoke_update)
             
-            return bool(app_record.props.donate_link)
+            return app_record.props.has_donate_link and not app_record.props.disabled
         
+        filt = Gtk.CustomFilter.new(filter_func)
         self.donatable = Gtk.FilterListModel.new(
             self.props.applications,
-            Gtk.CustomFilter.new(filter_func)
+            filt
         )
         
         sum = ListSum(self.donatable, "running-time", _item_type=AppRecord)
         sum.bind_property("sum", self, "total-app-time")
-
-        self.init_ui()
-        self.init_gsettings()
-        self.first_launch_tasks()
-
-        self.begin_load_app_usage()
 
     def init_ui(self):
         # Chart page
@@ -226,10 +291,22 @@ class MainWindow(Gtk.ApplicationWindow):
             li.props.child.props.app = li.props.item
         self.donations_list.props.factory = new_signal_list_item_factory(setup=setup_row, bind=bind_item)
 
+        # Reminder page
+        self.bind_property('next-reminder-time', self.reminder_button, 'sensitive', GObject.BindingFlags.SYNC_CREATE, lambda _, inp: (inp == -1))
+        self.reminder_button.bind_property('sensitive', self.reminder_button, 'label', GObject.BindingFlags.SYNC_CREATE, lambda _, sensitive: 'Ok' if sensitive else 'Reminder set')
+        
+        def set_reminder(*args):
+            WEEK_LENGTH = (60 * 60 * 24 * 7)
+            weeks = int(self.reminder_delay.props.text)
+            if 0 < weeks <= 30:
+                self.next_reminder_time = int(time.time()) + (weeks * WEEK_LENGTH)
+        self.reminder_button.connect('clicked', set_reminder)
+
     def init_gsettings(self):
         self.settings = Gio.Settings.new("com.github.albert-tomanek.letsfundlinux")
+        self.settings.bind('reminder-time', self, 'next-reminder-time', Gio.SettingsBindFlags.DEFAULT)
 
-    def first_launch_tasks(self):
+    def do_first_launch_tasks(self):
         if not self.settings.get_value('did-register-autostart'):
             try:
                 # https://github.com/telegramdesktop/tdesktop/pull/7077/files
@@ -259,9 +336,9 @@ class MainWindow(Gtk.ApplicationWindow):
 
 
     def save_blocklists(self, *args):
-        encountered_apps = [app.props.app_id for app in LMIter(self.props.applications)]
-        blocked_apps     = [app.props.app_id for app in LMIter(self.props.applications) if app.props.disabled]
-        blocked_apps    += [id for id in self.settings.get_value('app-blocklist') if id not in encountered_apps]    # The list might include apps for which we can not check if they are `.disabled`
+        encountered_apps: [str] = [app.props.app_id for app in LMIter(self.props.applications)]
+        blocked_apps: [str]     = [app.props.app_id for app in LMIter(self.props.applications) if app.props.disabled]
+        blocked_apps           += [id for id in self.settings.get_value('app-blocklist') if id not in encountered_apps]    # The list might include apps for which we can not check if they are `.disabled`
 
         self.settings.set_strv('app-blocklist', blocked_apps)
         print('blocked apps:', blocked_apps)
@@ -303,11 +380,13 @@ class MainWindow(Gtk.ApplicationWindow):
         if len(log) < 2:
             return
 
+        snapshot_interval = self.settings.get_int('snapshot-interval')
+
         for p, q in zip(log[:-1], log[1:]):
             time.sleep(0.01)
             timediff = q['time'] - p['time']
 
-            if timediff < 3 * SNAPSHOT_INTERVAL:   # Suspiciously long intervals mean that the computer was probably off between them.
+            if timediff < 3 * snapshot_interval:   # Suspiciously long intervals mean that the computer was probably off between them.
                 self.props.total_running_time += timediff
 
                 # Add the time difference to each of the apps that were running in both snapshots
@@ -322,7 +401,7 @@ class MainWindow(Gtk.ApplicationWindow):
                         if extant_record:
                             extant_record.props.running_time += timediff   # Increase the running time of an app already in our list
                         else:
-                            self.props.applications.append(AppRecord(app_id, timediff, disabled=(app_id in self.settings.get_value('app-blocklist'))))
+                            self.props.applications.append(AppRecord(app_id, timediff, self.contrib_data, disabled=(app_id in self.settings.get_value('app-blocklist'))))
 
         # self.linux = AppRecord('GNU/Linux project', self.props.total_running_time)
         # self.props.applications.append(self.linux)
@@ -331,21 +410,6 @@ class MainWindow(Gtk.ApplicationWindow):
         for app in LMIter(self.props.applications):
             app.disabled = (app.props.title in self.props.app_blocklist.split(','))
         
-        # self.segment_data_updated()
-
-        # def update_blocklist(*args):
-        #     if segmt.props.disabled:    # freshly disabled
-        #         self.props.app_blocklist = self.props.app_blocklist + ',' + segmt.props.title
-        #     else:
-        #         blocked = self.props.app_blocklist.split(',')
-        #         blocked.remove(segmt.props.title)
-        #         self.props.app_blocklist = ','.join(blocked)
-        # sw.connect('notify::state', update_blocklist)
-
-    def segment_data_updated(self):
-        self.applications.items_changed(0, self.applications.get_n_items(), 0)
-        self.applications.items_changed(0, 0, self.applications.get_n_items())
-
     @Gtk.Template.Callback()
     def open_settings(self, *args):
         pass
@@ -357,8 +421,6 @@ class MainWindow(Gtk.ApplicationWindow):
             self.linux.running_time = self.props.total_running_time
         else:
             self.linux.running_time = 0
-        
-        self.segment_data_updated()
 
 
 app = Gtk.Application(application_id='com.github.albert-tomanek.letsfundlinux')

@@ -78,11 +78,12 @@
                 <child>
                   <object class="GtkBox">
                     <property name="orientation">vertical</property>
-                    <property name="valign">center</property>
+                    <property name="vexpand">True</property>
                     <child>
                       <object class="GtkBox">
                         <property name="halign">center</property>
-                        <property name="height-request">240</property>
+                        <property name="margin-bottom">100</property>
+                        <property name="margin-top">100</property>
                         <property name="orientation">vertical</property>
                         <property name="spacing">12</property>
                         <property name="valign">center</property>
@@ -117,21 +118,23 @@
                       </object>
                     </child>
                     <child>
+                      <object class="GtkListView" id="donations_list">
+                        <property name="css-classes">rich-list</property>
+                        <property name="height-request">0</property>
+                        <property name="show-separators">True</property>
+                      </object>
+                    </child>
+                    <child>
                       <object class="GtkLabel">
                         <property name="css-classes">body</property>
                         <property name="halign">end</property>
                         <property name="hexpand">True</property>
                         <property name="justify">right</property>
                         <property name="label">&lt;i&gt;App not on here? It's probably missing donation info — you can &lt;a href="https://github.com/albert-tomanek/LetsFundLinux-data/"&gt;add it manually&lt;/a&gt;.&lt;/i&gt;</property>
+                        <property name="margin-bottom">8</property>
                         <property name="margin-end">6</property>
+                        <property name="margin-top">8</property>
                         <property name="use-markup">True</property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkListView" id="donations_list">
-                        <property name="css-classes">rich-list</property>
-                        <property name="height-request">0</property>
-                        <property name="show-separators">True</property>
                       </object>
                     </child>
                   </object>
@@ -162,7 +165,6 @@
                   <object class="GtkButton" id="reminder_button">
                     <property name="css-classes">suggested-action</property>
                     <property name="halign">center</property>
-                    <property name="label">Ok</property>
                     <layout>
                       <property name="column">0</property>
                       <property name="column-span">3</property>
@@ -186,7 +188,7 @@
                   <object class="GtkBox">
                     <property name="css-classes">linked</property>
                     <child>
-                      <object class="GtkEntry">
+                      <object class="GtkEntry" id="reminder_delay">
                         <property name="input-purpose">digits</property>
                         <property name="max-length">3</property>
                         <property name="max-width-chars">7</property>

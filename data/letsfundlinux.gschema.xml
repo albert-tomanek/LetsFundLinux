@@ -1,3 +1,5 @@
+<!-- https://docs.gtk.org/glib/struct.VariantType.html#gvariant-type-strings -->
+
 <schemalist>
   <schema id="com.github.albert-tomanek.letsfundlinux" path="/com/github/albert-tomanek/letsfundlinux/" gettext-domain="letsfundlinux">
 
@@ -14,6 +16,24 @@
       <summary>The app needs to register its background service upon first launch.</summary>
       <description>
         The app needs to register its background service upon first launch.
+      </description>
+    </key>
+
+    <key name="snapshot-interval" type="i">
+      <default>300</default>
+      <summary>How often (in seconds) the list of your running apps should be recorded.</summary>
+      <description>
+        How often (in seconds) the list of your running apps should be recorded.
+      </description>
+    </key>
+
+    <!-- <key name="reminder-time" type="mx"> -->
+      <!-- <default>nothing</default> -->
+    <key name="reminder-time" type="x">
+      <default>-1</default>
+      <summary>Next time the user will be reminded to donate</summary>
+      <description>
+        Next time the user will be reminded to donate.
       </description>
     </key>
 
