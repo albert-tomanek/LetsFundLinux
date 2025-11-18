@@ -1,3 +1,8 @@
+# Warning: you MUST NOT create GObjects, emit signals, or call any methods that would emit signals
+#          from worker threads (this is a GLib restriction). Such operations must be scheduled to be
+#          executed back on the main thread using invoke_on_main. For clarity, functions run outside the
+#          main thread have been prefixed with `_threadfn`.
+
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, Gio, Pango
@@ -28,7 +33,10 @@ class ContribData(GObject.Object):
     apps: {}
     apps_scraped: {}
     websites: []
+
     @GObject.Signal(name='updated')
+    def _updated():
+        pass
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -37,28 +45,32 @@ class ContribData(GObject.Object):
         self.apps = {}
         self.apps_scraped = {}
         self.websites = []
-
+        
         self.begin_fetch_data()
 
     def begin_fetch_data(self):
-        thread = threading.Thread(target=self.fetch_data)
+        thread = threading.Thread(target=self._threadfn_fetch_data)
         thread.daemon = True
         thread.start()
 
-    def fetch_data(self):
+    def _threadfn_fetch_data(self):
         print('Downloading contrib data...')
 
         try:
             # We use the ID as the key for quicker lookup. The reason we don't have this in the JSON is for forwards compatibility, in case we introduce things other than flatpaks in the future.
-            self.apps         = dict((ent['id'], ent['funding']) for ent in json.loads(request.urlopen(self._base_url + 'apps.json').read().decode('utf-8')))
-            self.apps_scraped = dict((ent['id'], ent['funding']) for ent in json.loads(request.urlopen(self._base_url + 'apps.scraped.json').read().decode('utf-8')))
-            self.websites     =                                             json.loads(request.urlopen(self._base_url + 'websites.json').read().decode('utf-8'))
+            apps         = dict((ent['id'], ent['funding']) for ent in json.loads(request.urlopen(self._base_url + 'apps.json').read().decode('utf-8')))
+            apps_scraped = dict((ent['id'], ent['funding']) for ent in json.loads(request.urlopen(self._base_url + 'apps.scraped.json').read().decode('utf-8')))
+            websites     =                                             json.loads(request.urlopen(self._base_url + 'websites.json').read().decode('utf-8'))
 
-            # self.emit('updated')  # Egh. Signals may onle be called from main thread.
-            print('Loaded contrib data.')
+            invoke_on_main(self._apply_data, (apps, apps_scraped, websites))
 
         except Exception as err:
             print(f'Error fetching contributed metadata:', err)
+
+    def _apply_data(self, apps, apps_scraped, websites):
+        self.apps, self.apps_scraped, self.websites = apps, apps_scraped, websites
+        self.emit('updated')
+        print('Loaded contrib data.')
 
 class AppRecord(giraffe.NamedPieSegment):
     __gtype_name__ = 'AppRecord'
@@ -69,7 +81,6 @@ class AppRecord(giraffe.NamedPieSegment):
 
     donate_links = GObject.Property(type=GObject.TYPE_PYOBJECT)     # Gotta .notify_property() this one when changing its value (or set it to itself).
     has_donate_link = GObject.Property(type=bool, default=False)
-    appstream_info: {}
 
     def __init__(self, id, hours, contrib_data, **kwargs):
         super().__init__(**kwargs)
@@ -100,25 +111,27 @@ class AppRecord(giraffe.NamedPieSegment):
             return color
 
     def begin_load_appstream(self):
-        thread = threading.Thread(target=self.load_appstream)
+        thread = threading.Thread(target=self._threadfn_load_appstream)
         thread.daemon = True
         thread.start()
 
-    def load_appstream(self):
+    def _threadfn_load_appstream(self):
         try:
-            self.appstream_info = json.loads(request.urlopen("https://flathub.org/api/v2/appstream/" + self.props.app_id).read().decode('utf-8'))
+            appstream_info = json.loads(request.urlopen("https://flathub.org/api/v2/appstream/" + self.props.app_id).read().decode('utf-8'))
+            invoke_on_main(self._apply_appstream, (appstream_info,))
             
-            self.props.title = self.appstream_info["name"]
-
-            donate_link = self.appstream_info['urls'].get('donation')    # else None
-
-            if donate_link:
-                site = get_donate_site(donate_link) or "custom" # Work out which of the keys the link actually belongs under
-                self.props.donate_links[site] = donate_link
-                self.notify('donate-links')
-
         except Exception as err:
             print(f'Error fetching information for {self.props.title}:', err)
+
+    def _apply_appstream(self, json_data):
+        self.props.title = json_data["name"]
+
+        donate_link = json_data['urls'].get('donation')    # else None
+
+        if donate_link:
+            site = get_donate_site(donate_link) or "custom" # Work out which of the keys the link actually belongs under
+            self.props.donate_links[site] = donate_link
+            self.notify('donate-links')
 
     def load_contrib_data(self, contrib_data):
         # First override with scraped data
@@ -247,7 +260,6 @@ class MainWindow(Gtk.ApplicationWindow):
 
         def filter_func(app_record):
             def invoke_update(*args):       # The reason we have to do this so inelegantly is because there is a bug in GTK and either the FilterListModel or the GtkFilter does not respond to changes in properties of objects in the list. https://discourse.gnome.org/t/refresh-filterlistmodel-after-liststore-changed/9291
-                print('update')
                 filt.changed(Gtk.FilterChange.DIFFERENT)    # Tell anything displaying the filter to reevaluate it
             
             if not 'did_register_update_listener' in dir(app_record):
@@ -354,7 +366,7 @@ class MainWindow(Gtk.ApplicationWindow):
             spacing=8
         )
 
-        l = Gtk.Label()
+        l = Gtk.Label(ellipsize=Pango.EllipsizeMode.END, max_width_chars=20)
         segmt.bind_property("title", l, "label", GObject.BindingFlags.SYNC_CREATE)
         b.append(l)
 
@@ -369,11 +381,11 @@ class MainWindow(Gtk.ApplicationWindow):
         return b
 
     def begin_load_app_usage(self):
-        thread = threading.Thread(target=self.load_app_usage)
+        thread = threading.Thread(target=self._threadfn_load_app_usage)
         thread.daemon = True
         thread.start()
 
-    def load_app_usage(self):
+    def _threadfn_load_app_usage(self):
         with open(os.getenv('HOME') + '/.var/app/com.github.alberttomanek.letsfundlinux/data/app_log.txt') as f:
             log = [json.loads(line) for line in f.readlines()]
         
@@ -383,7 +395,7 @@ class MainWindow(Gtk.ApplicationWindow):
         snapshot_interval = self.settings.get_int('snapshot-interval')
 
         for p, q in zip(log[:-1], log[1:]):
-            time.sleep(0.01)
+            time.sleep(5 / len(log))    # Make the loading animation last 5s
             timediff = q['time'] - p['time']
 
             if timediff < 3 * snapshot_interval:   # Suspiciously long intervals mean that the computer was probably off between them.
@@ -391,20 +403,21 @@ class MainWindow(Gtk.ApplicationWindow):
 
                 # Add the time difference to each of the apps that were running in both snapshots
                 for app_id in q['running']:
-                    # time.sleep(0.1)
                     if app_id == 'com.github.alberttomanek.letsfundlinux':
                         continue    # Our script will be running in the background -- don't display it.
-
+                        
                     if app_id in p['running']:
-                        extant_record, idx = list_model_find(self.props.applications, lambda record: record.props.app_id == app_id)
+                        invoke_on_main(self.increment_app_time, (app_id, timediff))
 
-                        if extant_record:
-                            extant_record.props.running_time += timediff   # Increase the running time of an app already in our list
-                        else:
-                            self.props.applications.append(AppRecord(app_id, timediff, self.contrib_data, disabled=(app_id in self.settings.get_value('app-blocklist'))))
+        # invoke_on_main(self.increment_app_time, ("linux", self.props.total_running_time))
 
-        # self.linux = AppRecord('GNU/Linux project', self.props.total_running_time)
-        # self.props.applications.append(self.linux)
+    def increment_app_time(self, app_id, timediff):
+        extant_record, idx = list_model_find(self.props.applications, lambda record: record.props.app_id == app_id)
+
+        if extant_record:
+            extant_record.props.running_time += timediff   # Increase the running time of an app already in our list
+        else:
+            self.props.applications.append(AppRecord(app_id, timediff, self.contrib_data, disabled=(app_id in self.settings.get_value('app-blocklist'))))
 
     def on_app_blocklist_notify(self, *args):
         for app in LMIter(self.props.applications):

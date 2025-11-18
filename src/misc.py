@@ -3,6 +3,15 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, Gio
 from gi.repository import GObject, GLib
 
+def idle_add_once(fn):
+    def wrapper():
+        fn()
+        return False
+    GLib.idle_add(wrapper)
+
+def invoke_on_main(method, args):
+    GLib.idle_add(lambda: method(*args))
+
 def list_model_find(lm, find_func):
     for i in range(lm.get_n_items()):
         item = lm.get_item(i)
@@ -41,7 +50,7 @@ def new_signal_list_item_factory(setup=None, teardown=None, bind=None, unbind=No
     return f
 
 class ListSum(GObject.Object):
-    sum = GObject.Property(type=int)
+    sum = GObject.Property(type=int, default=10)
 
     def __init__(self, lm, prop_name, _item_type=None, **kwargs):
         super(GObject.Object, self).__init__(**kwargs)

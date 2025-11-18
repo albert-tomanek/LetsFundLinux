@@ -17,6 +17,15 @@ RED, GREEN, END = '\033[91m', '\033[92m', '\033[0m'
 # https://tuta.com/community#donate
 # https://www.blender.org/foundation/donation-payment/
 
+def paypal_button_to_merchant_id(hosted_button_id):
+    donate_page = urlopen(Request("https://www.paypal.com/donate/?hosted_button_id="+hosted_button_id, data=None, headers={
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:134.0) Gecko/20100101 Firefox/134.0'
+    })).read().decode('utf-8')
+
+    m = re.search(r'"merchantId":\s?"(\w+)"', donate_page)
+
+    return m.group(1) if m else None
+
 def scrape_static_paypal_button(webpage_text):
     # <form action="https://www.paypal.com/cgi-bin/webscr" method="post" name="PPdonateForm">
     #            <input type="hidden" name="cmd" value="_s-xclick">
@@ -28,7 +37,7 @@ def scrape_static_paypal_button(webpage_text):
             re.search(r'<[^>]*\bvalue=\"(\S+)\"[^>]*\bname=\"hosted_button_id\"[^>]*>', webpage_text)
         )
         if paypal_no:
-            return [("paypal", "https://www.paypal.com/donate/?hosted_button_id="+paypal_no.group(1))]
+            return [("paypal-button", paypal_no.group(1))]
     return []
 
 def scrape_donation_page(url, this_recursion_depth) -> [(str, str)]:
@@ -62,7 +71,7 @@ def scrape_donation_page(url, this_recursion_depth) -> [(str, str)]:
         for url2 in intra_site_links:
             print(f"\t\tFollowing link `{url2}`")
             return scrape_donation_page(url2, this_recursion_depth + 1)
-    
+
     return []
 
 if __name__ == "__main__":
@@ -83,7 +92,7 @@ if __name__ == "__main__":
                 continue
 
             # Visit the donation page to scrape it
-            
+
             try:
                 scraped_links = scrape_donation_page(donate_link, 0)
 
