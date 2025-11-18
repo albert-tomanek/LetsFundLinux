@@ -35,7 +35,7 @@ class ContribData(GObject.Object):
     websites: []
 
     @GObject.Signal(name='updated')
-    def _updated():
+    def _updated(self):
         pass
 
     def __init__(self, **kwargs):
@@ -381,9 +381,13 @@ class MainWindow(Gtk.ApplicationWindow):
         return b
 
     def begin_load_app_usage(self):
+        self._update_app_time_handle = GLib.timeout_add(1000/30, self._update_app_time)
+
         thread = threading.Thread(target=self._threadfn_load_app_usage)
         thread.daemon = True
         thread.start()
+
+    _app_time: {}    # Just used while summing, later copied into ListModel objects. A dict is quicker for incrementing 000s of times than a ListModel
 
     def _threadfn_load_app_usage(self):
         with open(os.getenv('HOME') + '/.var/app/com.github.alberttomanek.letsfundlinux/data/app_log.txt') as f:
@@ -392,8 +396,9 @@ class MainWindow(Gtk.ApplicationWindow):
         if len(log) < 2:
             return
 
+        self._app_time = {}
         snapshot_interval = self.settings.get_int('snapshot-interval')
-
+        
         for p, q in zip(log[:-1], log[1:]):
             time.sleep(5 / len(log))    # Make the loading animation last 5s
             timediff = q['time'] - p['time']
@@ -403,21 +408,34 @@ class MainWindow(Gtk.ApplicationWindow):
 
                 # Add the time difference to each of the apps that were running in both snapshots
                 for app_id in q['running']:
-                    if app_id == 'com.github.alberttomanek.letsfundlinux':
-                        continue    # Our script will be running in the background -- don't display it.
-                        
                     if app_id in p['running']:
-                        invoke_on_main(self.increment_app_time, (app_id, timediff))
+                        self._app_time[app_id] = self._app_time.get(app_id, 0) + timediff
+        
+        GLib.Source.remove(self._update_app_time_handle)
 
-        # invoke_on_main(self.increment_app_time, ("linux", self.props.total_running_time))
+    def _update_app_time(self):
+        not_updated_apps = list(self._app_time.keys())
 
-    def increment_app_time(self, app_id, timediff):
-        extant_record, idx = list_model_find(self.props.applications, lambda record: record.props.app_id == app_id)
+        for app in LMIter(self.props.applications):
+            app.props.running_time = self._app_time[app.props.app_id]
+            not_updated_apps.remove(app.props.app_id)
 
-        if extant_record:
-            extant_record.props.running_time += timediff   # Increase the running time of an app already in our list
-        else:
-            self.props.applications.append(AppRecord(app_id, timediff, self.contrib_data, disabled=(app_id in self.settings.get_value('app-blocklist'))))
+        # Create objects for apps not encountered yet
+        for app_id in not_updated_apps:
+            self.props.applications.append(AppRecord(app_id, self._app_time[app_id], self.contrib_data, disabled=(app_id in self.settings.get_value('app-blocklist'))))
+
+        return True     # Keep firing
+
+    # def increment_apps_time(self, app_ids, timediff):
+    #     for app_id in app_ids:
+    #         print('A', time.time())
+    #         extant_record, idx = list_model_find(self.props.applications, lambda record: record.props.app_id == app_id)
+            
+    #         if extant_record:
+    #             extant_record.props.running_time += timediff   # Increase the running time of an app already in our list
+    #         else:
+    #             self.props.applications.append(AppRecord(app_id, timediff, self.contrib_data, disabled=(app_id in self.settings.get_value('app-blocklist'))))
+    #         print('B', time.time())
 
     def on_app_blocklist_notify(self, *args):
         for app in LMIter(self.props.applications):

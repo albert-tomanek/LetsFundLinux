@@ -27,7 +27,8 @@ class BackgroundHelper(GLib.Object):
     def snapshot_running_apps(self):
         running = []
         for line in run('flatpak-spawn --host flatpak ps -v --columns=application,active,background').splitlines():
-            running.append(line.split('\t')[0])
+            if line.split('\t')[0] != "com.github.alberttomanek.letsfundlinux":
+                running.append(line.split('\t')[0])
 
         data = {
             "time": int(time.time()),
