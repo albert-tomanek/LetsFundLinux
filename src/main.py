@@ -11,7 +11,7 @@ gi.require_version('giraffe', '4')
 from gi.repository import giraffe
 import dbus
 
-import json, time, os, time
+import json, time, os, time, random
 from urllib import request
 from urllib.parse import urlparse
 import threading
@@ -80,9 +80,8 @@ class AppRecord(giraffe.NamedPieSegment):
     running_time = GObject.Property(type=int)
 
     donate_links = GObject.Property(type=GObject.TYPE_PYOBJECT)     # Gotta .notify_property() this one when changing its value (or set it to itself).
-    has_donate_link = GObject.Property(type=bool, default=False)
 
-    contribution = GObject.Property(type=int)
+    contribution = GObject.Property(type=int, blurb='Always in the smallest denomination of the selected currency (eg. cents)')
 
     def __init__(self, id, hours, mainw, contrib_data, **kwargs):
         super().__init__(**kwargs)
@@ -94,7 +93,6 @@ class AppRecord(giraffe.NamedPieSegment):
         self.bind_property("running-time", self, "segmt-val", GObject.BindingFlags.SYNC_CREATE)
 
         self.props.donate_links = {}
-        self.bind_property("donate-links", self, "has-donate-link", GObject.BindingFlags.DEFAULT, lambda _, dic: any(dic))
 
         self.appstream_info = None
         self.begin_load_appstream()
@@ -149,7 +147,7 @@ class AppRecord(giraffe.NamedPieSegment):
         donate_link = json_data['urls'].get('donation')    # else None
 
         if donate_link:
-            site = get_donate_site(donate_link) or "custom" # Work out which of the keys the link actually belongs under
+            site = get_donate_site(donate_link) or "manual" # Work out which of the keys the link actually belongs under
             self.props.donate_links[site] = donate_link
             self.notify('donate-links')
 
@@ -163,6 +161,12 @@ class AppRecord(giraffe.NamedPieSegment):
         if self.props.app_id in contrib_data.apps:
             for site, link in contrib_data.apps[self.props.app_id].items():
                 self.props.donate_links[site] = link
+
+        # a = random.choice([0, 1, 2])
+        # if a == 1:
+        #     self.props.donate_links['paypal-button'] = random.choice(["VDLW743GW4696"])
+        # if a == 2:
+        #     self.props.donate_links['paypal-name'] = random.choice(["cassidyjames"])
 
         self.notify('donate-links')
 
@@ -198,7 +202,7 @@ class DonationRow(Gtk.Box):
             links: [(str, str)] = list(self.props.app.props.donate_links.items())
             links.sort(key=lambda t: t[0])
 
-            links_label.props.label = ', '.join(f'<a href="{link}">{urlparse(link).netloc}</a>' for site, link in links)
+            links_label.props.label = ', '.join((f'<a href="{link}">{urlparse(link).netloc}</a>' if 'http' in link else f', {site}') for site, link in links)
         exp = Gtk.PropertyExpression.new(
             AppRecord,
             Gtk.PropertyExpression.new(DonationRow, None, "app"),
@@ -278,7 +282,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 app_record.connect('notify::disabled', invoke_update)
             
             return not app_record.props.disabled and (
-                (self.donate_method.props.selected_item.name in app_record.props.donate_links) or
+                any(PaymentMethod.compatible(available_meth, self.donate_method.props.selected_item.name) for available_meth in list(app_record.props.donate_links.keys())) or
                 (self.donate_method.props.selected_item.name == 'manual' and any(app_record.props.donate_links))
             )
         
@@ -489,6 +493,11 @@ class MainWindow(Gtk.ApplicationWindow):
             self.linux.running_time = self.props.total_running_time
         else:
             self.linux.running_time = 0
+
+    @Gtk.Template.Callback()
+    def begin_donate(self, *args):
+        self.donate_method.props.selected_item.launch(self.donatable)
+
 
 
 app = Gtk.Application(application_id='com.github.albert-tomanek.letsfundlinux')

@@ -8,21 +8,23 @@ import json, time, os;
 import time
 
 import gi
-from gi.repository import Gio, GLib
+from gi.repository import Gio, GLib, GObject
 import dbus
 
-class BackgroundHelper(GLib.Object):
+class BackgroundHelper(GObject.Object):
     __gtype_name__ = 'BackgroundHelper'
 
-    reminder_time = GObject.Property(int, default=-1)
-    interval = GObject.Property(int, default=-1)
+    reminder_time = GObject.Property(type=int, default=-1)
+    interval = GObject.Property(type=int, default=-1)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
 
+        self.props.reminder_time, self.props.interval = -1, -1
+
         settings = Gio.Settings.new("com.github.albert-tomanek.letsfundlinux")
         settings.bind('snapshot-interval', self, 'interval', Gio.SettingsBindFlags.DEFAULT)
-        settings.bind('reminder-time', self, 'reminder-time', Gio.SettingsBindFlags.DEFAULT)
+        settings.bind('reminder-time', self, 'reminder_time', Gio.SettingsBindFlags.DEFAULT)
 
     def snapshot_running_apps(self):
         running = []
@@ -44,7 +46,7 @@ class BackgroundHelper(GLib.Object):
             print('snapshotted running apps', time.time())
 
             if self.props.reminder_time != -1:
-                if int(time.time) > self.props.reminder_time:
+                if int(time.time()) > self.props.reminder_time:
                     self.send_notification()
                     self.reminder_time = -1
 
