@@ -190,7 +190,7 @@ class DonationRow(Gtk.Box):
         # Contribution
         l = Gtk.Label()
         def update_label(*args):
-            l.props.label = f'${self.props.contribution}'
+            l.props.label = f'${(self.props.contribution / 100):.2f}'
         self.connect('notify::contribution', update_label)
         self.append(l)
 
@@ -288,7 +288,7 @@ class MainWindow(Gtk.ApplicationWindow):
         # Donate page
         def on_donation_changed(*args):
             try:
-                self.props.donation_total = int(self.donate_amount.props.text)
+                self.props.donation_total = (float(self.donate_amount.props.text) * 100) // 1
 
                 self.donate_button.set_sensitive(self.props.donation_total > 0)
             except ValueError:
@@ -317,6 +317,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def init_gsettings(self):
         self.settings = Gio.Settings.new("com.github.albert-tomanek.letsfundlinux")
         self.settings.bind('reminder-time', self, 'next-reminder-time', Gio.SettingsBindFlags.DEFAULT)
+        self.settings.bind('last-donation-amount', self.donate_amount, 'text', Gio.SettingsBindFlags.DEFAULT)
 
     def do_first_launch_tasks(self):
         if not self.settings.get_value('did-register-autostart'):
@@ -348,6 +349,9 @@ class MainWindow(Gtk.ApplicationWindow):
 
 
     def save_blocklists(self, *args):
+        for app in LMIter(self.props.applications):
+            print(app.props.app_id, app.props.disabled)
+
         encountered_apps: [str] = [app.props.app_id for app in LMIter(self.props.applications)]
         blocked_apps: [str]     = [app.props.app_id for app in LMIter(self.props.applications) if app.props.disabled]
         blocked_apps           += [id for id in self.settings.get_value('app-blocklist') if id not in encountered_apps]    # The list might include apps for which we can not check if they are `.disabled`
@@ -374,7 +378,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         sw = Gtk.Switch(halign=Gtk.Align.CENTER)
         segmt.bind_property('disabled', sw, 'active', GObject.BindingFlags.SYNC_CREATE|GObject.BindingFlags.BIDIRECTIONAL|GObject.BindingFlags.INVERT_BOOLEAN)
-        sw.connect('notify::state', self.save_blocklists)
+        segmt.connect('notify::disabled', self.save_blocklists)
         sw.connect('notify::state', lambda *args: self.apps_chart.force_update())
         b.append(sw)
 
