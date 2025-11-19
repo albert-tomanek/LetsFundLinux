@@ -82,7 +82,9 @@ class AppRecord(giraffe.NamedPieSegment):
     donate_links = GObject.Property(type=GObject.TYPE_PYOBJECT)     # Gotta .notify_property() this one when changing its value (or set it to itself).
     has_donate_link = GObject.Property(type=bool, default=False)
 
-    def __init__(self, id, hours, contrib_data, **kwargs):
+    contribution = GObject.Property(type=int)
+
+    def __init__(self, id, hours, mainw, contrib_data, **kwargs):
         super().__init__(**kwargs)
 
         self.props.running_time = hours
@@ -100,6 +102,24 @@ class AppRecord(giraffe.NamedPieSegment):
         # Overrides
         contrib_data.connect('updated', lambda *args: self.load_contrib_data(contrib_data))
         self.load_contrib_data(contrib_data)
+
+        # Expression determining how much gets donated to this app
+        exp = Gtk.ClosureExpression.new(
+            int,
+            lambda _, amount, tot_t, this_t: int(amount * (this_t / tot_t)) if tot_t else 0,
+            [   # The results of these expressions are passed to the lambda. They are also watched for updates.
+                Gtk.PropertyExpression.new(MainWindow,
+                    Gtk.ObjectExpression.new(mainw),
+                "donation-total"),
+                Gtk.PropertyExpression.new(MainWindow,
+                    Gtk.ObjectExpression.new(mainw),
+                "total-app-time"),
+                Gtk.PropertyExpression.new(AppRecord,
+                    Gtk.ObjectExpression.new(self),
+                "running-time"),
+            ]
+        )
+        exp.bind(self, "contribution", None)
 
     def do_get_segmt_color(self, color: Gdk.RGBA, idx_in_gradient: int):    # `do_*` is how you do overrides in PyGObject
         if self.props.disabled:
@@ -194,24 +214,12 @@ class DonationRow(Gtk.Box):
         self.connect('notify::contribution', update_label)
         self.append(l)
 
-        exp = Gtk.ClosureExpression.new(
-            int,
-            lambda _, amount, tot_t, this_t: int(amount * (this_t / tot_t)) if tot_t else 0,
-            [   # The results of these expressions are passed to the lambda. They are also watched for updates.
-                Gtk.PropertyExpression.new(MainWindow,
-                    Gtk.ObjectExpression.new(mw),
-                "donation-total"),
-                Gtk.PropertyExpression.new(MainWindow,
-                    Gtk.ObjectExpression.new(mw),
-                "total-app-time"),
-                Gtk.PropertyExpression.new(AppRecord,
-                    Gtk.PropertyExpression.new(DonationRow,
-                        Gtk.ObjectExpression.new(self),
-                    "app"),
-                "running-time"),
-            ]
+        exp = Gtk.PropertyExpression.new(
+            AppRecord,
+            Gtk.PropertyExpression.new(DonationRow, None, "app"),
+            "contribution"
         )
-        exp.bind(self, "contribution", None)
+        exp.bind(self, "contribution", self)
 
 @Gtk.Template(resource_path='/com/github/albert-tomanek/letsfundlinux/layout/main.ui')
 class MainWindow(Gtk.ApplicationWindow):
@@ -220,7 +228,8 @@ class MainWindow(Gtk.ApplicationWindow):
     settings: Gio.Settings
 
     # Properties
-    applications  = GObject.Property(type=Gio.ListStore)
+    applications = GObject.Property(type=Gio.ListStore)
+    donatable    = GObject.Property(type=Gtk.FilterListModel)
     linux: AppRecord
 
     total_running_time = GObject.Property(type=int, default=0, blurb="overlap of all apps")
@@ -268,15 +277,20 @@ class MainWindow(Gtk.ApplicationWindow):
                 app_record.connect('notify::donate-links', invoke_update)
                 app_record.connect('notify::disabled', invoke_update)
             
-            return app_record.props.has_donate_link and not app_record.props.disabled
+            return not app_record.props.disabled and (
+                (self.donate_method.props.selected_item.name in app_record.props.donate_links) or
+                (self.donate_method.props.selected_item.name == 'manual' and any(app_record.props.donate_links))
+            )
         
         filt = Gtk.CustomFilter.new(filter_func)
-        self.donatable = Gtk.FilterListModel.new(
+        self.props.donatable = Gtk.FilterListModel.new(
             self.props.applications,
             filt
         )
+
+        self.donate_method.connect('notify::selected-item', lambda *args: filt.changed(Gtk.FilterChange.DIFFERENT))
         
-        sum = ListSum(self.donatable, "running-time", _item_type=AppRecord)
+        sum = ListSum(self.props.donatable, "running-time", _item_type=AppRecord)
         sum.bind_property("sum", self, "total-app-time")
 
     def init_ui(self):
@@ -314,7 +328,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.donate_method.connect("notify::selected-item", on_donate_method_changed)
 
         # List
-        no_selection = Gtk.NoSelection(model=self.donatable)
+        no_selection = Gtk.NoSelection(model=self.props.donatable)
         self.donations_list.props.model = no_selection
         def setup_row(fac, li):
             li.props.child = DonationRow(self)
@@ -445,7 +459,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Create objects for apps not encountered yet
         for app_id in not_updated_apps:
-            self.props.applications.append(AppRecord(app_id, self._app_time[app_id], self.contrib_data, disabled=(app_id in self.settings.get_value('app-blocklist'))))
+            self.props.applications.append(AppRecord(app_id, self._app_time[app_id], self, self.contrib_data, disabled=(app_id in self.settings.get_value('app-blocklist'))))
 
         return True     # Keep firing
 
