@@ -1,8 +1,8 @@
 <?xml version='1.0' encoding='UTF-8'?>
-<!-- Created with Cambalache 0.90.4 -->
+<!-- Created with Cambalache 0.96.1 -->
 <interface>
   <!-- interface-name main.ui -->
-  <requires lib="gtk" version="4.12"/>
+  <requires lib="gtk" version="4.16"/>
   <template class="MainWindow" parent="GtkApplicationWindow">
     <property name="height-request">400</property>
     <property name="title">Let's Fund Linux</property>
@@ -115,6 +115,9 @@
                             <property name="sensitive">False</property>
                           </object>
                         </child>
+                        <child>
+                          <object class="GtkDropDown" id="donate_method"/>
+                        </child>
                       </object>
                     </child>
                     <child>
@@ -154,26 +157,6 @@
                 <property name="valign">center</property>
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">weeks.</property>
-                    <layout>
-                      <property name="column">2</property>
-                      <property name="row">0</property>
-                    </layout>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkButton" id="reminder_button">
-                    <property name="css-classes">suggested-action</property>
-                    <property name="halign">center</property>
-                    <layout>
-                      <property name="column">0</property>
-                      <property name="column-span">3</property>
-                      <property name="row">1</property>
-                    </layout>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkLabel">
                     <property name="halign">end</property>
                     <property name="label">Remind me to donate again in</property>
                     <layout>
@@ -211,6 +194,26 @@
                       <property name="column-span">1</property>
                       <property name="row">0</property>
                       <property name="row-span">1</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">weeks.</property>
+                    <layout>
+                      <property name="column">2</property>
+                      <property name="row">0</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="reminder_button">
+                    <property name="css-classes">suggested-action</property>
+                    <property name="halign">center</property>
+                    <layout>
+                      <property name="column">0</property>
+                      <property name="column-span">3</property>
+                      <property name="row">1</property>
                     </layout>
                   </object>
                 </child>

@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 import threading
 
 from .misc import *
-from .donation_sites import get_donate_site
+from .donation_sites import get_donate_site, donate_methods, PaymentMethod
 
 # https://gist.github.com/diosmosis/1132418
 
@@ -235,6 +235,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
     donate_button     = Gtk.Template.Child()
     donate_amount     = Gtk.Template.Child()
+    donate_method     = Gtk.Template.Child()
     donations_list    = Gtk.Template.Child()
 
     reminder_button   = Gtk.Template.Child()
@@ -286,15 +287,33 @@ class MainWindow(Gtk.ApplicationWindow):
         self.apps_chart.connect('need-popover-contents', lambda _, s: self.label_app_segmt(s))
         
         # Donate page
+        def donate_button_refresh_sensitive():
+            self.donate_button.props.sensitive = self.props.donation_total > 0 and self.donate_method.props.selected_item.name != 'manual'
+
+        # Donate amount
         def on_donation_changed(*args):
             try:
                 self.props.donation_total = (float(self.donate_amount.props.text) * 100) // 1
-
-                self.donate_button.set_sensitive(self.props.donation_total > 0)
             except ValueError:
-                self.donate_button.set_sensitive(False)
+                self.props.donation_total = 0
+            donate_button_refresh_sensitive()
         self.donate_amount.connect("notify::text", on_donation_changed)
 
+        # Donate method
+        methods = Gio.ListStore(item_type=PaymentMethod)
+        for meth in donate_methods:
+            if meth.launch:
+                methods.append(meth)
+        
+        self.donate_method.set_model(methods)
+        self.donate_method.set_expression(Gtk.PropertyExpression.new(PaymentMethod, None, "text"))
+
+        def on_donate_method_changed(*args):
+            donate_button_refresh_sensitive()
+
+        self.donate_method.connect("notify::selected-item", on_donate_method_changed)
+
+        # List
         no_selection = Gtk.NoSelection(model=self.donatable)
         self.donations_list.props.model = no_selection
         def setup_row(fac, li):

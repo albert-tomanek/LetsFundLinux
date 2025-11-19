@@ -3,7 +3,7 @@ from urllib.request import urlopen, Request
 from urllib.parse import urlparse
 import urllib
 
-from src.donation_sites import donate_sites, get_donate_site
+from src.donation_sites import get_donate_site
 
 URL_REGEX = r'https?:\/\/(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_\+.~#?&//=]*)'
 
@@ -51,7 +51,7 @@ def scrape_donation_page(url, this_recursion_depth) -> [(str, str)]:
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:134.0) Gecko/20100101 Firefox/134.0'
     }))
 
-    # Page is donate site (after redirect)
+    # Page is actually donate site after redirect
     if get_donate_site(r.url):
         return [(get_donate_site(r.url), r.url)]
 
