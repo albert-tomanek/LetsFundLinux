@@ -85,3 +85,8 @@ def get_donate_site(url):
         if re.findall(meth.regex, url):
             return meth.name
     return None # ="custom"
+
+# def parse_payment_link(link):
+#     for meth in donate_methods:
+#         if meth.regex.search(link):
+#             return meth(link)

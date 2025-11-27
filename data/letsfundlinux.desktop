@@ -3,7 +3,7 @@ Name=Let's Fund Linux!
 Comment=Reccuring donations utility
 Exec=letsfundlinux
 # Icon name, do not translate
-Icon=face-monkey
+Icon=letsfundlinux
 Terminal=false
 Type=Application
 StartupNotify=true

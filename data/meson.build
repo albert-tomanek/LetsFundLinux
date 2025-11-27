@@ -27,3 +27,7 @@ gnome.compile_resources(meson.project_name(),
 	install: true,
 	install_dir: pkgdatadir,
 )
+
+# Icon
+
+install_data('letsfundlinux.svg', install_dir: join_paths(get_option('datadir'), 'icons/hicolor/scalable/apps'))
