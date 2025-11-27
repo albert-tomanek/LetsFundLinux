@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 import threading
 
 from .misc import *
-from .donation_sites import get_donate_site, donate_methods, PaymentMethod
+from .donation_sites import PaymentLink, donate_link_types
 
 # https://gist.github.com/diosmosis/1132418
 
@@ -147,26 +147,25 @@ class AppRecord(giraffe.NamedPieSegment):
         donate_link = json_data['urls'].get('donation')    # else None
 
         if donate_link:
-            site = get_donate_site(donate_link) or "manual" # Work out which of the keys the link actually belongs under
-            self.props.donate_links[site] = donate_link
+            link_parsed = PaymentLink.parse(donate_link, else_custom=True)
+            print('====================', donate_link, link_parsed)
+            self.props.donate_links[link_parsed.sitename] = link_parsed
             self.notify('donate-links')
 
     def load_contrib_data(self, contrib_data):
         # First override with scraped data
         if self.props.app_id in contrib_data.apps_scraped:
             for site, link in contrib_data.apps_scraped[self.props.app_id].items():
-                self.props.donate_links[site] = link
+                link_parsed = PaymentLink.parse(link)
+                if link_parsed:
+                    self.props.donate_links[site] = link_parsed
 
         # Then override that with the manual data
         if self.props.app_id in contrib_data.apps:
             for site, link in contrib_data.apps[self.props.app_id].items():
-                self.props.donate_links[site] = link
-
-        # a = random.choice([0, 1, 2])
-        # if a == 1:
-        #     self.props.donate_links['paypal-button'] = random.choice(["VDLW743GW4696"])
-        # if a == 2:
-        #     self.props.donate_links['paypal-name'] = random.choice(["cassidyjames"])
+                link_parsed = PaymentLink.parse(link)
+                if link_parsed:
+                    self.props.donate_links[site] = link_parsed
 
         self.notify('donate-links')
 
@@ -199,10 +198,10 @@ class DonationRow(Gtk.Box):
         # Button
         links_label = Gtk.Label(use_markup=True)
         def update_donate_text(*args):
-            links: [(str, str)] = list(self.props.app.props.donate_links.items())
+            links: [(str, PaymentLink)] = list(self.props.app.props.donate_links.items())
             links.sort(key=lambda t: t[0])
 
-            links_label.props.label = ', '.join((f'<a href="{link}">{urlparse(link).netloc}</a>' if 'http' in link else f', {site}') for site, link in links)
+            links_label.props.label = ', '.join(f'<a href="{link.url}">{urlparse(link.url).netloc}</a>' for site, link in links)
         exp = Gtk.PropertyExpression.new(
             AppRecord,
             Gtk.PropertyExpression.new(DonationRow, None, "app"),
@@ -282,8 +281,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 app_record.connect('notify::disabled', invoke_update)
             
             return not app_record.props.disabled and (
-                any(PaymentMethod.compatible(available_meth, self.donate_method.props.selected_item.name) for available_meth in list(app_record.props.donate_links.keys())) or
-                (self.donate_method.props.selected_item.name == 'manual' and any(app_record.props.donate_links))
+                any(self.donate_method.props.selected_item.method.sitename == sitename for sitename in list(app_record.props.donate_links.keys())) or
+                (self.donate_method.props.selected_item.method.sitename == 'custom' and any(app_record.props.donate_links))
             )
         
         filt = Gtk.CustomFilter.new(filter_func)
@@ -306,7 +305,7 @@ class MainWindow(Gtk.ApplicationWindow):
         
         # Donate page
         def donate_button_refresh_sensitive():
-            self.donate_button.props.sensitive = self.props.donation_total > 0 and self.donate_method.props.selected_item.name != 'manual'
+            self.donate_button.props.sensitive = self.props.donation_total > 0 and self.donate_method.props.selected_item.method.sitename != 'custom'
 
         # Donate amount
         def on_donation_changed(*args):
@@ -318,13 +317,14 @@ class MainWindow(Gtk.ApplicationWindow):
         self.donate_amount.connect("notify::text", on_donation_changed)
 
         # Donate method
-        methods = Gio.ListStore(item_type=PaymentMethod)
-        for meth in donate_methods:
-            if meth.launch:
-                methods.append(meth)
+        methods = Gio.ListStore(item_type=Gtk.StringObject)
+        for method in donate_link_types:
+            if method.__dict__.get('launch_donation'):      # If the function has actually been implemented
+                item = Gtk.StringObject.new(method.text)
+                item.method = method
+                methods.append(item)
         
         self.donate_method.set_model(methods)
-        self.donate_method.set_expression(Gtk.PropertyExpression.new(PaymentMethod, None, "text"))
 
         def on_donate_method_changed(*args):
             donate_button_refresh_sensitive()
@@ -496,7 +496,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
     @Gtk.Template.Callback()
     def begin_donate(self, *args):
-        self.donate_method.props.selected_item.launch(self.donatable)
+        self.donate_method.props.selected_item.method.launch_donation(self.donatable)
 
 
 

@@ -59,34 +59,84 @@ def launch_paypal_donation(app_list):
 
         if url:
             Gio.AppInfo.launch_default_for_uri(url, None)
-        
+
+class PaymentLink:
+    def __init__(self, url):
+        self.url = url
+
+    def __repr__(self):
+        return f'{self.__class__.__name__}("{self.url}")'
+
+    @classmethod
+    def launch_donation(cls, links):  # links is a Gtk.ListModel of AppRecords, all containing an instance of Self at .donate_links[cls.name]
+        raise NotImplementedError
+
+    @staticmethod
+    def parse(link, else_custom=False):
+        for site in donate_link_types:
+            if site.regex.search(link) != None:
+                return site(link)
+        return Custom(link) if else_custom else None
+
+class Patreon(PaymentLink):
+    sitename = "patreon"
+    regex = re.compile(r"patreon\.com/")
+
+class OpenCollective(PaymentLink):
+    sitename = "opencollective"
+    regex = re.compile(r"opencollective\.com/")
+
+class LiberaPay(PaymentLink):
+    sitename = "liberapay"
+    regex = re.compile(r"liberapay\.com/(?!assets)")
+    text  = "via LiberaPay"
+
+    @classmethod
+    def launch_donation(cls, links):
+        pass
+
+class KoFi(PaymentLink):
+    sitename = "ko-fi"
+    regex = re.compile(r"ko-fi\.com/")
+
+class KDE(PaymentLink):
+    sitename = "kde"
+    regex = re.compile(r"kde\.org/")
+
+class GitHub(PaymentLink):
+    sitename = "github"
+    regex = re.compile(r"github\.com/sponsors/")
+
+class BuyMeACoffee(PaymentLink):
+    sitename = "buymeacoffee"
+    regex = re.compile(r"buymeacoffee\.com/")
+
+class IBAN(PaymentLink):
+    sitename = "IBAN"
+    regex = re.compile(r"\b[A-Z]{2}\d\d(?:(?: ?[A-Z\d]{4}){2,6} ?[A-Z\d]{3}|( ?[A-Z\d]{4}){3,7}(?: ?[A-Z\d]{1,2})?)\b")
+
+class Custom(PaymentLink):
+    sitename = "custom"
+    regex = re.compile(r"$-")
+    text  = "Manually"
+
+    @classmethod
+    def launch_donation(cls, links):
+        pass
 
 # Used both by the scraper script and the UI
-donate_methods = [
-    PaymentMethod(name="paypal", text="via PayPal", regex=r"$-", launch=launch_paypal_donation),
-    PaymentMethod(name="paypal-name", regex=r"((paypal\.me\/)|(paypal\.com\/paypalme\/))(\S+?)($|(\?.*$))", unpack=lambda m: m.group(4)),
-    PaymentMethod(name="paypal-button", regex=r"(paypal\.com\/donate.*hosted_button_id=)(\S+?)(&|$)", unpack=lambda m: m.group(2)),
-    PaymentMethod(name="patreon", regex=r"patreon\.com/"),
-    PaymentMethod(name="opencollective", regex=r"opencollective\.com/"),
-    PaymentMethod(name="liberapay", text="via LiberaPay", regex=r"liberapay\.com/(?!assets)", launch=launch_liberapay_donation),
-    PaymentMethod(name="ko-fi", regex=r"ko-fi\.com/"),
-    PaymentMethod(name="kde", regex=r"kde\.org/"),
-    PaymentMethod(name="github", regex=r"github\.com/sponsors/"),
-    PaymentMethod(name="buymeacoffee", regex=r"buymeacoffee\.com/"),
+donate_link_types = donate_methods = [
+    # PaymentMethod(name="paypal", text="via PayPal", regex=r"$-", launch=launch_paypal_donation),
+    # PaymentMethod(name="paypal-name", regex=r"((paypal\.me\/)|(paypal\.com\/paypalme\/))(\S+?)($|(\?.*$))", unpack=lambda m: m.group(4)),
+    # PaymentMethod(name="paypal-button", regex=r"(paypal\.com\/donate.*hosted_button_id=)(\S+?)(&|$)", unpack=lambda m: m.group(2)),
+    Patreon,
+    OpenCollective,
+    LiberaPay,
+    KoFi,
+    KDE,
+    GitHub,
+    BuyMeACoffee,
 
-    PaymentMethod(name="IBAN", regex=r"\b[A-Z]{2}\d\d(?:(?: ?[A-Z\d]{4}){2,6} ?[A-Z\d]{3}|( ?[A-Z\d]{4}){3,7}(?: ?[A-Z\d]{1,2})?)\b"),
-
-    # "custom":      # Used in code if none of the below
-    PaymentMethod(name="manual", text="Manually", regex=r"$-", launch=lambda *args: None),
+    IBAN,
+    Custom,
 ]
-
-def get_donate_site(url):
-    for meth in donate_methods:
-        if re.findall(meth.regex, url):
-            return meth.name
-    return None # ="custom"
-
-# def parse_payment_link(link):
-#     for meth in donate_methods:
-#         if meth.regex.search(link):
-#             return meth(link)
